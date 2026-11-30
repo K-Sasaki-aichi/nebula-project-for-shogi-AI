@@ -86,6 +86,7 @@ namespace
         std::atomic<bool> pondering{false};
         std::atomic<bool> finished{false};
         std::atomic<bool> bestmove_sent{false};
+        bool has_time_control = false;
 
         // guarded by g_usi_io_mutex
         std::string bestmove = "resign";
@@ -285,6 +286,7 @@ namespace
         int winc = 0;
         int byoyomi = 0;
         int movetime = -1;
+        int max_depth = engine::MaxSearchDepth;
         bool ponder = false;
         bool infinite = false;
 
@@ -295,6 +297,11 @@ namespace
             {
                 ponder = true;
                 continue; // ponder単体で1トークン消費
+            }
+            if (tokens[i] == "infinite")
+            {
+                infinite = true;
+                continue;
             }
 
             if (i + 1 >= tokens.size())
@@ -333,6 +340,14 @@ namespace
                 movetime = std::stoi(val);
                 ++i;
             }
+            else if (key == "depth")
+            {
+                const int requested_depth = std::stoi(val);
+                if (requested_depth < 1)
+                    throw std::invalid_argument("depth must be positive");
+                max_depth = std::min(requested_depth, engine::MaxSearchDepth);
+                ++i;
+            }
         }
 
         ensureState(ctx);
@@ -342,12 +357,13 @@ namespace
         const int my_time = isBlack ? btime : wtime;
         const int my_inc = isBlack ? binc : winc;
 
+        const bool has_time_control = movetime >= 0 || my_time > 0 || byoyomi > 0;
         int think_time = 0;
         if (movetime >= 0)
         {
             think_time = movetime;
         }
-        else
+        else if (has_time_control)
         {
             // 1. 通信遅延やエンジンの処理遅延を吸収するためのマージン (ms)
             // 持ち時間が0になって時間切れ負けするのを防ぎます。
@@ -355,6 +371,7 @@ namespace
             
             // 実際に使える安全な残り時間 (0未満にならないよう保護)
             int usable_time = std::max(0, my_time - NETWORK_OVERHEAD);
+            const int usable_byoyomi = std::max(0, byoyomi - NETWORK_OVERHEAD);
 
             // 2. 想定残り手数 (Moves To Go) の算出
             // 将棋の平均手数は110〜120手程度。現在のPLYからあと何手続くかを推測します。
@@ -371,10 +388,12 @@ namespace
             // 残り時間を想定手数で割り、フィッシャー加算の80%を加える。
             // (加算を100%使わず少し貯金することで、難局で時間を使えるようにする)
             int base_time = (usable_time / expected_moves_left) + (my_inc * 8 / 10);
+            if (usable_time == 0)
+                base_time = usable_byoyomi;
 
             // 4. 絶対に超えてはいけない上限 (Hard Limit)
             // 1手に残り時間の20%以上を使うと、その後の時間切れリスクが激増するため制限。
-            int absolute_limit = (usable_time / 5) + my_inc; 
+            int absolute_limit = (usable_time / 5) + my_inc + usable_byoyomi;
 
             // まず、基本時間を上限でクリップする
             think_time = std::min(base_time, absolute_limit);
@@ -385,7 +404,7 @@ namespace
             think_time = std::max(think_time, min_think_time);
 
             // 6. 【最終安全装置】実際に残っている安全な時間を絶対に超えない
-            think_time = std::min(think_time, usable_time);
+            think_time = std::min(think_time, usable_time + usable_byoyomi);
         }
 
         sendInfoString("think_time(ms)=" + std::to_string(think_time));
@@ -405,8 +424,9 @@ namespace
 
         g_search.pondering.store(ponder, std::memory_order_relaxed);
         g_search.think_time = think_time;
+        g_search.has_time_control = has_time_control;
 
-        if (ponder)
+        if (ponder || infinite || !has_time_control)
         {
             engine::limitTimeMs.store(std::numeric_limits<long long>::max(), std::memory_order_relaxed);
         } else {
@@ -419,7 +439,7 @@ namespace
         const std::string sfen_snapshot = nshogi::io::sfen::stateToSfen(ctx.state->getState());
         const bool weights_loaded = ctx.nnue_weights_loaded;
 
-        g_search.worker = std::thread([sfen_snapshot, weights_loaded, think_time]()
+        g_search.worker = std::thread([sfen_snapshot, weights_loaded, think_time, max_depth]()
                                       {
             std::string best = "resign";
             std::string ponder_move = "";
@@ -429,7 +449,7 @@ namespace
             if (weights_loaded)
             {
                 nnue::StatewithNNUE local_state(nshogi::io::sfen::StateBuilder::newState(sfen_snapshot));
-                const auto result = engine::searchNNUE(local_state, think_time, PLY);
+                const auto result = engine::searchNNUE(local_state, PLY, max_depth);
                 if (!result.bestMove.isNone())
                 {
                     best = nshogi::io::sfen::move32ToSfen(result.bestMove);
@@ -486,9 +506,9 @@ int main()
 
         if (cmd == "usi")
         {
-            writeLine("id name nebula_faster_nshogi");
+            writeLine("id name nebula_faster_nshogi_v2.0");
             writeLine("id author Sasaki, Horiuchi");
-            writeLine("option name USI_Hash type spin default 4096 min 16 max 131072");
+            writeLine("option name USI_Hash type spin default 256 min 16 max 4096");
             writeLine("option name USI_Ponder type check default true");
             writeLine("usiok");
             continue;
@@ -543,13 +563,19 @@ int main()
                 try
                 {
                     int hashSizeMb = std::stoi(value);
-                    engine::TT.resize(hashSizeMb);
-                    // ログ出力（不要であれば削除してください）
-                    sendInfoString("Hash size resized to " + std::to_string(hashSizeMb) + " MB");
+                    if (hashSizeMb < 16 || hashSizeMb > 4096)
+                    {
+                        sendInfoString("USI_Hash must be between 16 and 4096 MB");
+                    }
+                    else
+                    {
+                        engine::TT.resize(hashSizeMb);
+                        sendInfoString("Hash size resized to " + std::to_string(hashSizeMb) + " MB");
+                    }
                 }
-                catch (const std::exception &)
+                catch (const std::exception &e)
                 {
-                    // パース失敗時などは無視
+                    sendInfoString(std::string("Invalid USI_Hash value: ") + e.what());
                 }
             }
 
@@ -605,7 +631,10 @@ int main()
             // 予想が命中したので、ここから本来の思考時間のタイマーを始動する
             auto now = std::chrono::steady_clock::now().time_since_epoch();
             long long start_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
-            engine::limitTimeMs.store(start_ms + g_search.think_time, std::memory_order_relaxed);
+            if (g_search.has_time_control)
+                engine::limitTimeMs.store(start_ms + g_search.think_time, std::memory_order_relaxed);
+            else
+                engine::limitTimeMs.store(std::numeric_limits<long long>::max(), std::memory_order_relaxed);
 
             // もしponder中にすでに探索が完了していた場合は、即座に bestmove を返す
             tryPublishBestmove();

@@ -35,6 +35,7 @@ namespace engine
     constexpr int R = 3;
 
     inline constexpr int MaxPly = 256;
+    inline constexpr int MaxSearchDepth = 40;
 
     // 探索結果を格納する構造体
     struct SearchResult
@@ -56,6 +57,13 @@ namespace engine
         // ヒストリーヒューリスティック用の配列
         // [Piece][To]
         int history_table[32][81] = {{0}};
+
+        int historyScore(nshogi::core::Move32 move, nshogi::core::Color color) const noexcept
+        {
+            const int piece = static_cast<int>(move.pieceType());
+            const int color_offset = (color == nshogi::core::Color::White) ? 16 : 0;
+            return history_table[piece + color_offset][static_cast<int>(move.to())];
+        }
 
         void update_history(nshogi::core::Move32 move, int bonus, nshogi::core::Color C){
             int pt = static_cast<int>(move.pieceType());
@@ -107,10 +115,46 @@ namespace engine
         std::cout << std::endl;
     }
 
+    inline void checkSearchTime(const ThreadData &td)
+    {
+        if (td.isMain && (td.nodes & 2047) == 0)
+        {
+            const auto now = std::chrono::steady_clock::now().time_since_epoch();
+            const long long now_ms =
+                std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
+            if (now_ms >= engine::limitTimeMs.load(std::memory_order_relaxed))
+                engine::isStop.store(true, std::memory_order_relaxed);
+        }
+    }
+
     template <nshogi::core::Color C>
     int16_t qsearch(nnue::StatewithNNUE &st, int depth, int16_t alpha, int16_t beta, int ply, ThreadData &td)
     {
         td.nodes++;
+        checkSearchTime(td);
+        if (isStop.load(std::memory_order_relaxed))
+            return 0;
+
+        if (ply >= MaxPly - 1)
+            return st.eval<C>();
+
+        const auto repetition = st.getExtendedState().getRepetitionStatus();
+        switch (repetition)
+        {
+        case nshogi::core::RepetitionStatus::WinRepetition:
+            return INF - ply;
+        case nshogi::core::RepetitionStatus::LossRepetition:
+            return -INF + ply;
+        case nshogi::core::RepetitionStatus::Repetition:
+            return 0;
+        case nshogi::core::RepetitionStatus::SuperiorRepetition:
+            return 20000;
+        case nshogi::core::RepetitionStatus::InferiorRepetition:
+            return -20000;
+        default:
+            break;
+        }
+
         bool in_check = st.isInCheck();
 
         int16_t best = -INF - 1;
@@ -158,7 +202,9 @@ namespace engine
 
             if (!in_check){
                 const auto cap = mv.capturePieceType();
-                if (cap != nshogi::core::PTK_Empty)
+                if (cap != nshogi::core::PTK_Empty &&
+                    !mv.promote() &&
+                    !moves.lastMoveGoodCapture())
                 {
                     // 「現在の評価値 + 取る駒の価値 + (マージン)」
                     int16_t futility_value = stand_pat + pieceValue(cap) + 400;
@@ -215,16 +261,7 @@ namespace engine
     int16_t negamax(nnue::StatewithNNUE &st, int depth, int16_t alpha, int16_t beta, int age, int ply, ThreadData &td)
     {
         td.nodes++;
-
-        if (td.isMain && (td.nodes & 2047) == 0)
-        {
-            auto now = std::chrono::steady_clock::now().time_since_epoch();
-            long long now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
-            if (now_ms >= engine::limitTimeMs.load(std::memory_order_relaxed))
-            {
-                engine::isStop.store(true, std::memory_order_relaxed);
-            }
-        }
+        checkSearchTime(td);
 
         int16_t oriAlpha = alpha;
         auto &state = st.getExtendedState();
@@ -252,10 +289,21 @@ namespace engine
             return INF - ply;
         }
 
+        if (ply >= MaxPly - 1)
+        {
+            td.pvLength[ply] = 0;
+            return st.eval<C>();
+        }
+
         if (isStop.load(std::memory_order_relaxed))
         {
             return 0;
         }
+
+        alpha = std::max(alpha, static_cast<int16_t>(-INF + ply));
+        beta = std::min(beta, static_cast<int16_t>(INF - ply - 1));
+        if (alpha >= beta)
+            return alpha;
 
         if (depth == 0)
         {
@@ -406,9 +454,17 @@ namespace engine
                     !gives_check)
                 {
                     int reduction = 1;
-
-                    if (legal_moves_played >= 6)
+                    if (depth >= 6 && legal_moves_played >= 6)
                         reduction = 2;
+                    if (depth >= 9 && legal_moves_played >= 12)
+                        reduction = 3;
+
+                    const int history_score = td.historyScore(mv, C);
+                    if (history_score >= 4000)
+                        --reduction;
+                    else if (history_score <= -4000)
+                        ++reduction;
+                    reduction = std::clamp(reduction, 1, depth - 2);
 
                     // 浅く探索する (depth - 1 - reduction)
                     score = -negamax<Oppo>(st, depth - 1 - reduction, -alpha - 1, -alpha, age, ply + 1, td);
@@ -530,6 +586,9 @@ namespace engine
         return best;
     }
 
-    [[nodiscard]] SearchResult searchNNUE(nnue::StatewithNNUE &st, int think_time, int PLY);
+    [[nodiscard]] SearchResult searchNNUE(
+        nnue::StatewithNNUE &st,
+        int PLY,
+        int max_depth = MaxSearchDepth);
 
 } // namespace engine

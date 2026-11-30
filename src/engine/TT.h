@@ -31,7 +31,7 @@ namespace engine
     public:
         TranspositionTable()
         {
-            resize(1024 * 7);
+            resize(256);
         }
 
         void resize(size_t size_mb)

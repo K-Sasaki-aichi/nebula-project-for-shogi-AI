@@ -117,7 +117,7 @@ namespace engine
     }
 
     // 引数を StatewithNNUE の参照に変更します
-    SearchResult searchNNUE(nnue::StatewithNNUE &st, int think_time, int PLY)
+    SearchResult searchNNUE(nnue::StatewithNNUE &st, int PLY, int max_depth)
     {
         initKillers();
         using nshogi::core::Black;
@@ -129,11 +129,18 @@ namespace engine
         //     limitTimeMs.store(start_ms + think_time, std::memory_order_relaxed);
         // }
 
-        const int depth = 40;
+        const int depth = std::clamp(max_depth, 1, MaxSearchDepth);
         const int INF = 30000;
         const int NUM_THREADS = 4;
         std::vector<ThreadData> threadData(NUM_THREADS + 1);
         SearchResult result;
+
+        if (st.getExtendedState().canDeclare())
+        {
+            result.bestMove = nshogi::core::Move32::MoveWin();
+            result.score = INF;
+            return result;
+        }
 
         // 定跡
         const uint64_t hash = st.getHash();
@@ -149,10 +156,11 @@ namespace engine
         }
 
         isStop.store(false);
+        const auto search_start = std::chrono::steady_clock::now();
         std::vector<std::thread> threads;
         // sharedBestMove.store(nshogi::core::Move32::MoveNone(), std::memory_order_relaxed);
 
-        for (int i = 0; i < NUM_THREADS; i++)
+        for (int i = 0; i < (depth >= 4 ? NUM_THREADS : 0); i++)
         {
             threads.push_back(std::thread(helperThreadWorker, st.getState().clone(), i, depth, std::ref(threadData[i]), PLY));
         }
@@ -163,9 +171,8 @@ namespace engine
         ThreadData &main_td = threadData[NUM_THREADS];
         main_td.isMain = true;
 
-        nshogi::core::Move32 prev_best_move = nshogi::core::Move32::MoveNone();
+        nshogi::core::Move32 fallback_move = nshogi::core::Move32::MoveNone();
         int16_t prev_score = 0;
-        int stable_count = 0;
 
         for (int i = 0; i < depth; i++)
         {
@@ -174,19 +181,6 @@ namespace engine
             if (isStop.load(std::memory_order_relaxed))
             {
                 break;
-            }
-
-            if (st.getState().canDeclare())
-            {
-                SearchResult res;
-                res.bestMove = nshogi::core::Move32::MoveWin();
-                res.score = INF;
-                res.depth = 0;
-
-                std::cout << "bestmove win" << std::endl;
-                exit(0);
-                // 探索せずに即座に終わる！
-                return res;
             }
 
             int16_t alpha = -INF;
@@ -225,6 +219,8 @@ namespace engine
                 MovePicker2<false> moves(st.getExtendedState(), tt_move);
 
                 auto mv = moves.next();
+                if (fallback_move.isNone() && !mv.isNone())
+                    fallback_move = mv;
 
                 bool is_first_move = true;
             
@@ -370,28 +366,6 @@ namespace engine
 
             print_pv(i + 1, result.score, main_td.nodes, main_td);
 
-            // 評価値の変動が 30cp 以内かつ手も安定している場合のみ打ち切る
-            if (result.bestMove == prev_best_move) stable_count++; else stable_count = 0;
-            const bool score_is_stable = std::abs(result.score - prev_score) <= 30;
-            prev_best_move = result.bestMove;
-            prev_score = result.score;
-
-            const int min_depth   = (age < 55) ? 13 : 15;
-            const int need_stable = (age < 55) ? 4 : 5;
-            if (i >= min_depth && stable_count >= need_stable && score_is_stable)
-                break;
-            // 終了条件
-            // if (prev_best_move == result.bestMove)
-            //     stable_count++;
-            // else
-            //     stable_count = 0;
-
-            // if (age < 55 && i >= 13 && stable_count >= 6)
-            //     break;
-
-            // if(age >= 55 && i >= 15 && stable_count >= 8)
-            //     break;
-            prev_best_move = result.bestMove;
             prev_score = result.score;
         }
 
@@ -404,6 +378,9 @@ namespace engine
 
         isStop.store(false);
 
+        if (result.bestMove.isNone())
+            result.bestMove = fallback_move;
+
         // 全スレッドの探索ノード数を合算
         uint64_t total_nodes = 0;
         for (const auto& td : threadData)
@@ -413,15 +390,12 @@ namespace engine
 
         std::cout << "nodes:" << total_nodes << std::endl;
 
-        if (think_time > 0)
-        {
-            double nps = static_cast<double>(total_nodes) / (static_cast<double>(think_time) / 1000.0);
-            std::cout << "nps:" << static_cast<long long>(nps) << std::endl;
-        }
-        else
-        {
-            std::cout << "nps:0 (too fast)" << std::endl;
-        }
+        const auto elapsed_us =
+            std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now() - search_start).count();
+        const auto elapsed_us_nonzero = std::max<long long>(elapsed_us, 1);
+        const auto nps = total_nodes * 1000000 / static_cast<uint64_t>(elapsed_us_nonzero);
+        std::cout << "nps:" << nps << std::endl;
 
         // std::cout << "nodes:" << main_td.nodes << std::endl;
         // // think_time が 0 の場合に備える
