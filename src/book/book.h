@@ -5,6 +5,8 @@
 #include <string>
 #include <cstdint>
 
+// nshogiにない独自拡張: nebula独自の定跡形式と検索。
+
 /**
  * @brief 定跡データのエントリ構造体
  */

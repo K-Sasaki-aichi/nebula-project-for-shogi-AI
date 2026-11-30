@@ -4,7 +4,6 @@
 #include "core/movegenerator.h"
 #include "core/state.h"
 #include "core/types.h"
-#include "../nshogi/src/core/internal/stateadapter.h"
 
 #include <array>
 #include <cstddef>
@@ -173,7 +172,7 @@ namespace engine
                 {
                     using namespace nshogi::core;
                     stage_ = Stage::GenerateCaptures;
-                    if (!info_.hashMove.isNone() && state_.isLegalMove(C_, info_.hashMove))
+                    if (!info_.hashMove.isNone() && state_.isLegal(info_.hashMove))
                     {
                         if constexpr (isQsearch) {
                             // 王手されている場合も使用
@@ -233,12 +232,12 @@ namespace engine
                 {
                     stage_ = Stage::GenerateQuiets;
                     //if(is_in_check_) break;
-                    // !isCapture_(info_.killer1) は isLegalMoveで判定済みなので消去
+                    // 候補手の合法性判定はnshogiの公開APIを使う。
                     if (!info_.killer1.isNone() && info_.killer1 != info_.hashMove && 
-                        state_.isLegalMove(C_, info_.killer1))
+                        state_.isLegal(info_.killer1))
                         return info_.killer1;
                     if (!info_.killer2.isNone() && info_.killer2 != info_.hashMove && 
-                        info_.killer2 != info_.killer1 && state_.isLegalMove(C_, info_.killer2))
+                        info_.killer2 != info_.killer1 && state_.isLegal(info_.killer2))
                         return info_.killer2;
                     break;
                 }

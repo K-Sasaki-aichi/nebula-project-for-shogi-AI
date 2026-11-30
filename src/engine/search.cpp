@@ -2,7 +2,6 @@
 #include "StatewithNNUE.h"
 #include "eval.h"
 #include "../nshogi/src/core/movegenerator.h"
-#include "../../nshogi/src/core/types.h"
 #include "../book/book.h"
 
 #include <cstdint>

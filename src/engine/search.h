@@ -17,6 +17,8 @@
 
 namespace engine
 {
+    // nshogiにない独自拡張: 評価・探索・手の順序付け。局面管理と合法手生成はnshogiを使用。
+
     // 探索の終了を知らせるフラグ
     extern std::atomic<bool> isStop;
 

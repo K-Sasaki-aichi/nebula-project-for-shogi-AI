@@ -3,8 +3,7 @@
 #   cd src
 #   mingw32-make -f Makefile.usi usi
 #
-# If you want to build nshogi automatically first:
-#   mingw32-make -f Makefile.usi nshogi usi
+# usi ターゲットはリンク前に nshogi をビルドする。
 #
 # 1. ライブラリをAVX2有効でビルド
 # make -f Makefile.usi nshogi AVX2=1
@@ -27,7 +26,7 @@ CXXFLAGS += -flto -fuse-ld=lld
 LDFLAGS ?= -L./$(NSHOGI_OBJDIR)/lib -lnshogi_static -pthread
 #LDFLAGS  += -pg
 
-USI_TARGET ?= nebula_new.exe
+USI_TARGET ?= nebula_faster_nshogi.exe
 USI_SRCS := \
 	engine/usi.cpp \
 	engine/search.cpp \
@@ -37,7 +36,7 @@ USI_SRCS := \
 
 .PHONY: usi nshogi clean
 
-usi:
+usi: nshogi
 	$(CXX) $(CXXFLAGS) $(USI_SRCS) -o $(USI_TARGET) $(LDFLAGS)
 
 nshogi:

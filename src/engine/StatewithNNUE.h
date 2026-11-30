@@ -6,7 +6,6 @@
 #include "../nshogi/src/core/movegenerator.h"
 #include "../model/weights.h"
 #include "../nshogi/src/core/internal/stateadapter.h"
-#include "../../nshogi/src/core/types.h"
 #include "nn/nnue_nn.h"
 #include <stdio.h>
 #include <string.h>
@@ -164,6 +163,8 @@ struct alignas(64) StateInfo{
     // hashはnshogi側で管理
 };
 
+// nshogiにない独自拡張: nebula専用のNNUEアキュムレータと差分更新。
+// 局面管理と指し手適用にはnshogiのStateを使用する。
 class StatewithNNUE {
 private:
     nshogi::core::State state;
