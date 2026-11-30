@@ -57,7 +57,7 @@ namespace engine
                 tt_move = entry.move;
             }
 
-            MovePicker2<false> moves(st.getState(), tt_move, thread_id + 1);
+            MovePicker2<false> moves(st.getExtendedState(), tt_move, thread_id + 1);
 
             auto mv = moves.next();
 
@@ -222,7 +222,7 @@ namespace engine
                     tt_move = entry.move;
                 }
 
-                MovePicker2<false> moves(st.getState(), tt_move);
+                MovePicker2<false> moves(st.getExtendedState(), tt_move);
 
                 auto mv = moves.next();
 

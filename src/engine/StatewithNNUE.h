@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../nshogi/src/core/state.h"
+#include "../nshogi/src/core/extendedstate.h"
 #include "../nshogi/src/core/position.h"
 #include "../nshogi/src/core/statebuilder.h"
 #include "../nshogi/src/core/movegenerator.h"
@@ -167,7 +168,7 @@ struct alignas(64) StateInfo{
 // 局面管理と指し手適用にはnshogiのStateを使用する。
 class StatewithNNUE {
 private:
-    nshogi::core::State state;
+    nshogi::core::ExtendedState state;
 
     // インデックスを入れておく配列
     // こうしておくことでCPU内部レベルでは早くなる
@@ -578,6 +579,8 @@ public:
     void setAcc(const int32_t index);
 
     inline nshogi::core::State& getState() {return state;}
+    inline nshogi::core::ExtendedState& getExtendedState() {return state;}
+    inline const nshogi::core::ExtendedState& getExtendedState() const {return state;}
     inline const nshogi::core::Position& getPosition() const {return state.getPosition();}
 
     inline nshogi::core::Color getSideToMove() const { return state.getSideToMove(); }

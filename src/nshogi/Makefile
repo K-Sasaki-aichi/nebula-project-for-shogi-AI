@@ -47,6 +47,7 @@ endif
 SOURCES :=                             \
 	src/buildinfo/capability.cc        \
 	src/core/initializer.cc            \
+	src/core/extendedstate.cc          \
 	src/core/position.cc               \
 	src/core/positionbuilder.cc        \
 	src/core/state.cc                  \

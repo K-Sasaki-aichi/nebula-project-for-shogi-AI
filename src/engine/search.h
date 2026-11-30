@@ -134,7 +134,7 @@ namespace engine
             return best;
         }
 
-        auto &state = st.getState();
+        auto &state = st.getExtendedState();
         
         nshogi::core::Move32 tt_move = nshogi::core::Move32::MoveNone();
         const uint64_t hash = st.getHash();
@@ -227,7 +227,7 @@ namespace engine
         }
 
         int16_t oriAlpha = alpha;
-        auto &state = st.getState();
+        auto &state = st.getExtendedState();
         const auto repetition = state.getRepetitionStatus();
         // 千日手の判定
         switch (repetition)
@@ -379,7 +379,7 @@ namespace engine
         {
             const bool is_capture = (mv.capturePieceType() != nshogi::core::PTK_Empty);
             const bool is_promotion = mv.promote();
-            const bool is_good_capture = is_capture && isGoodCapture(state, mv);
+            const bool is_good_capture = is_capture && moves.lastMoveGoodCapture();
 
             const bool is_quiet = !is_capture && !is_promotion;
             if(is_quiet && quiet_count < 64){

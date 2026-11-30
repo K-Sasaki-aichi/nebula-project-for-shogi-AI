@@ -3,6 +3,7 @@
 
 #include "core/movegenerator.h"
 #include "core/state.h"
+#include "core/extendedstate.h"
 #include "core/types.h"
 
 #include <array>
@@ -17,7 +18,7 @@
 
 namespace engine
 {
-    inline constexpr ::std::array<int, ::nshogi::core::NumPieceType> pieceValueTable = {
+    inline constexpr ::std::array<int32_t, ::nshogi::core::NumPieceType> pieceValueTable = {
         0,    // Empty
         100,  // Pawn
         300,  // Lance
@@ -41,30 +42,9 @@ namespace engine
         return pieceValueTable[static_cast<::std::size_t>(pt)];
     }
 
-    // 駒取りがGoodかBadかを判定する関数
-    inline bool isGoodCapture(const ::nshogi::core::State& state, ::nshogi::core::Move32 move) {
-        using namespace nshogi::core;
-        Square to = move.to();
-        Color opponent = ~state.getSideToMove();
-
-        // 追加したラッパー関数でタダ取り判定（1-ply check）
-        if (!state.isAttacked(opponent, to)) {
-            return true; // 相手の紐がない完全なタダ取り！
-        }
-
-        // --- 相手の紐がある場合は、価値差 (MVV-LVA) で判定 ---
-        PieceTypeKind attacker_type = move.pieceType();
-        PieceTypeKind victim_type = move.capturePieceType();
-
-        int value_diff = pieceValue(victim_type) - pieceValue(attacker_type);
-
-        // 同価値交換（銀で銀を取るなど）を許容するためのマージン（-200）
-        return value_diff >= -200; 
-    }
-
-    inline constexpr int highPromotionBonus(const ::nshogi::core::Move32 mv) noexcept
-    {
-        return 0;
+    inline bool isGoodCapture(const ::nshogi::core::ExtendedState& state,
+                              ::nshogi::core::Move32 move) noexcept {
+        return state.computeSEEGE(move, pieceValueTable.data(), 0);
     }
 
     struct OrderingInfo
@@ -113,7 +93,7 @@ namespace engine
     {
     public:
     // コンストラクタ1: thread_idなし (デフォルト0)
-        MovePicker2(const ::nshogi::core::State &state, const OrderingInfo &info)
+        MovePicker2(const ::nshogi::core::ExtendedState &state, const OrderingInfo &info)
             : state_(state), 
               info_(info), 
               C_(state.getSideToMove()), 
@@ -128,7 +108,7 @@ namespace engine
         }
 
         // コンストラクタ2: thread_idあり
-        MovePicker2(const ::nshogi::core::State &state, const OrderingInfo &info, int id)
+        MovePicker2(const ::nshogi::core::ExtendedState &state, const OrderingInfo &info, int id)
             : state_(state), 
               info_(info), 
               C_(state.getSideToMove()), 
@@ -143,7 +123,7 @@ namespace engine
         }
 
         // コンストラクタ3: hashMoveのみ (thread_id 0)
-        MovePicker2(const ::nshogi::core::State &state, ::nshogi::core::Move32 hashMove)
+        MovePicker2(const ::nshogi::core::ExtendedState &state, ::nshogi::core::Move32 hashMove)
             : state_(state), 
               C_(state.getSideToMove()), 
               thread_id_(0) // constメンバなので必ず初期化が必要
@@ -153,7 +133,7 @@ namespace engine
         }
 
         // コンストラクタ4: hashMove + thread_id
-        MovePicker2(const ::nshogi::core::State &state, ::nshogi::core::Move32 hashMove, int id)
+        MovePicker2(const ::nshogi::core::ExtendedState &state, ::nshogi::core::Move32 hashMove, int id)
             : state_(state), 
               C_(state.getSideToMove()), 
               thread_id_(id) // 個別に初期化
@@ -174,6 +154,8 @@ namespace engine
                     stage_ = Stage::GenerateCaptures;
                     if (!info_.hashMove.isNone() && state_.isLegal(info_.hashMove))
                     {
+                        last_move_good_capture_ =
+                            !isCapture_(info_.hashMove) || isGoodCapture(state_, info_.hashMove);
                         if constexpr (isQsearch) {
                             // 王手されている場合も使用
                             if (isTactical_(info_.hashMove) || is_in_check_) return info_.hashMove;
@@ -193,25 +175,8 @@ namespace engine
 
                 case Stage::YieldCaptures:
                 {
-                    const auto mv = pickHighestScoreCapture_();
+                    const auto mv = pickNextGoodCapture_();
                     if(!mv.isNone()){
-                        if(captures_[cap_idx_ - 1].score < 0){
-                            cap_idx_--; // これ以降はbadなので配列に戻す。
-
-                            if constexpr(isQsearch){
-                                if(is_in_check_){
-                                    stage_ = Stage::Killers;
-                                } else {
-                                    stage_ = Stage::Done;
-                                }
-                            } else {
-                                stage_ = Stage::Killers;
-                            }
-                            break;
-                        }
-                    
-                        if (!info_.hashMove.isNone() && mv == info_.hashMove)
-                            continue;
                         return mv;
                     }
 
@@ -271,8 +236,6 @@ namespace engine
                     const auto mv = pickNextBadCapture_();
                     if(!mv.isNone())
                     {
-                        if (!info_.hashMove.isNone() && mv == info_.hashMove)
-                            continue;
                         return mv;
                     }
                     stage_ = Stage::Done;
@@ -285,6 +248,11 @@ namespace engine
             }
 
             return ::nshogi::core::Move32::MoveNone();
+        }
+
+        bool lastMoveGoodCapture() const noexcept
+        {
+            return last_move_good_capture_;
         }
 
     private:
@@ -333,38 +301,42 @@ namespace engine
 
             const int victim = pieceValue(cap);
             const int attacker = pieceValue(mv.pieceType());
-            int score = (victim * 10 - attacker);
-
-            if (isGoodCapture(state_, mv)) {
-                score += 1000000; // Goodは絶対優先
-            } else {
-                score -= 1000000; // Badは後回し（ペナルティ）
-            }
-
-            return score;
+            return victim * 10 - attacker;
         }
 
-        ::nshogi::core::Move32 pickHighestScoreCapture_() noexcept
+        ::nshogi::core::Move32 pickNextGoodCapture_()
         {
-            if (cap_idx_ >= cap_count_)
-                return ::nshogi::core::Move32::MoveNone();
-
-            ::std::size_t bestIndex = cap_idx_;
-            int bestScore = captures_[cap_idx_].score;
-            for (::std::size_t i = cap_idx_ + 1; i < cap_count_; ++i)
+            while (cap_idx_ < bad_begin_)
             {
-                const int s = captures_[i].score;
-                if (s > bestScore)
+                ::std::size_t bestIndex = cap_idx_;
+                int bestScore = captures_[cap_idx_].score;
+                for (::std::size_t i = cap_idx_ + 1; i < bad_begin_; ++i)
                 {
-                    bestScore = s;
-                    bestIndex = i;
+                    const int s = captures_[i].score;
+                    if (s > bestScore)
+                    {
+                        bestScore = s;
+                        bestIndex = i;
+                    }
                 }
+
+                if (bestIndex != cap_idx_)
+                    ::std::swap(captures_[cap_idx_], captures_[bestIndex]);
+
+                const auto move = captures_[cap_idx_].move;
+                if (!isGoodCapture(state_, move))
+                {
+                    ::std::swap(captures_[cap_idx_], captures_[bad_begin_ - 1]);
+                    --bad_begin_;
+                    continue;
+                }
+
+                last_move_good_capture_ = true;
+                ++cap_idx_;
+                return move;
             }
 
-            if (bestIndex != cap_idx_)
-                ::std::swap(captures_[cap_idx_], captures_[bestIndex]);
-
-            return captures_[cap_idx_++].move;
+            return ::nshogi::core::Move32::MoveNone();
         }
 
         ::nshogi::core::Move32 pickNextQuiet_() noexcept {
@@ -393,25 +365,32 @@ namespace engine
         }
 
         ::nshogi::core::Move32 pickNextBadCapture_() noexcept {
-            if(cap_idx_ >= cap_count_)
+            if (bad_idx_ <= bad_begin_)
                 return ::nshogi::core::Move32::MoveNone();
 
-            return captures_[cap_idx_++].move;
+            last_move_good_capture_ = false;
+            return captures_[--bad_idx_].move;
         }
 
         void generateCaptures_()
         {
             cap_count_ = 0;
             cap_idx_ = 0;
+            bad_begin_ = 0;
+            bad_idx_ = 0;
 
-            // 通常探索ではまず駒取りだけを高速に列挙（成りで駒を取らない手は quiet 側で拾う）。
+            // SEEは候補が探索順に上がった時点で計算し、未探索候補の計算を避ける。
             const auto captureMoves = ::nshogi::core::MoveGenerator::generateLegalCaptureMoves(state_);
             for (const auto mv : captureMoves)
             {
                 if (cap_count_ >= MaxMoves)
                     break;
-                captures_[cap_count_++] = ScoredMove{mv, 500'000 + scoreCapture_(mv) + highPromotionBonus(mv)};
+                if (!info_.hashMove.isNone() && mv == info_.hashMove)
+                    continue;
+                captures_[cap_count_++] = ScoredMove{mv, scoreCapture_(mv)};
             }
+            bad_begin_ = cap_count_;
+            bad_idx_ = cap_count_;
         }
 
         void generateQuiets_()
@@ -458,10 +437,11 @@ namespace engine
         };
 
     private:
-        const ::nshogi::core::State &state_;
+        const ::nshogi::core::ExtendedState &state_;
         OrderingInfo info_{};
         bool is_in_check_ = false;
         const::nshogi::core::Color C_;
+        bool last_move_good_capture_ = false;
 
         Stage stage_ = Stage::TTMove;
 
@@ -469,6 +449,8 @@ namespace engine
         ScoredMove captures_[MaxMoves];
         ::std::size_t cap_count_ = 0;
         ::std::size_t cap_idx_ = 0;
+        ::std::size_t bad_begin_ = 0;
+        ::std::size_t bad_idx_ = 0;
 
         // Quiet（駒を取らない手）用の配列
         ScoredMove quiets_[MaxMoves];
