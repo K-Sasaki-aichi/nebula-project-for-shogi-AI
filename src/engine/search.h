@@ -49,7 +49,6 @@ namespace engine
     struct ThreadData
     {
         uint64_t nodes = 0;
-        bool isMain = false;
 
         nshogi::core::Move32 pvTable[MaxPly][MaxPly];
         int pvLength[MaxPly];
@@ -117,7 +116,7 @@ namespace engine
 
     inline void checkSearchTime(const ThreadData &td)
     {
-        if (td.isMain && (td.nodes & 2047) == 0)
+        if ((td.nodes & 2047) == 0)
         {
             const auto now = std::chrono::steady_clock::now().time_since_epoch();
             const long long now_ms =

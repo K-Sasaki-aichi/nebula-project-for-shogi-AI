@@ -152,7 +152,9 @@ namespace engine
                 {
                     using namespace nshogi::core;
                     stage_ = Stage::GenerateCaptures;
-                    if (!info_.hashMove.isNone() && state_.isLegal(info_.hashMove))
+                    if (!info_.hashMove.isNone() &&
+                        !isInvalidSearchMove_(info_.hashMove) &&
+                        state_.isLegal(info_.hashMove))
                     {
                         last_move_good_capture_ =
                             !isCapture_(info_.hashMove) || isGoodCapture(state_, info_.hashMove);
@@ -198,10 +200,14 @@ namespace engine
                     stage_ = Stage::GenerateQuiets;
                     //if(is_in_check_) break;
                     // 候補手の合法性判定はnshogiの公開APIを使う。
-                    if (!info_.killer1.isNone() && info_.killer1 != info_.hashMove && 
+                    if (!info_.killer1.isNone() &&
+                        !isInvalidSearchMove_(info_.killer1) &&
+                        info_.killer1 != info_.hashMove &&
                         state_.isLegal(info_.killer1))
                         return info_.killer1;
-                    if (!info_.killer2.isNone() && info_.killer2 != info_.hashMove && 
+                    if (!info_.killer2.isNone() &&
+                        !isInvalidSearchMove_(info_.killer2) &&
+                        info_.killer2 != info_.hashMove &&
                         info_.killer2 != info_.killer1 && state_.isLegal(info_.killer2))
                         return info_.killer2;
                     break;
@@ -284,6 +290,29 @@ namespace engine
         {
             using namespace ::nshogi::core;
             return mv.capturePieceType() != PTK_Empty;
+        }
+
+        static constexpr bool isInvalidSearchMove_(const ::nshogi::core::Move32 mv) noexcept
+        {
+            using namespace ::nshogi::core;
+            // Reject malformed encodings before legality checks or NNUE updates use them.
+            if (mv.to() >= NumSquares ||
+                mv.pieceType() < PTK_Pawn ||
+                mv.pieceType() >= NumPieceType ||
+                mv.capturePieceType() >= NumPieceType ||
+                mv.capturePieceType() == PTK_King ||
+                (mv.promote() && mv.pieceType() > PTK_Rook))
+                return true;
+
+            if (mv.drop())
+            {
+                const int expected_from =
+                    static_cast<int>(NumSquares) + static_cast<int>(mv.pieceType()) - 1;
+                return mv.pieceType() > PTK_Gold ||
+                       static_cast<int>(mv.from()) != expected_from;
+            }
+
+            return mv.from() >= NumSquares;
         }
 
         static constexpr bool isTactical_(const ::nshogi::core::Move32 mv) noexcept

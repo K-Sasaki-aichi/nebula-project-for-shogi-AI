@@ -447,7 +447,9 @@ public:
         const bool isDrop = M.drop();
         const Square sq_from = M.from();
         const Square sq_to = M.to();
-        const int count = (isDrop) ? adapter->getStandCount<Us>(type) + 1 : 0;
+        const int count = (isDrop && type >= PTK_Pawn && type <= PTK_Gold)
+                              ? adapter->getStandCount<Us>(type) + 1
+                              : 0;
 
         int num = 0;
 
@@ -466,15 +468,21 @@ public:
         /* 取られたコマが無ければdirty_numを足さない */
         PieceTypeKind capturedType = M.capturePieceType();
 
-        ownDirty.subIndex[num] = ownKingSqId + getIndex<Us, static_cast<Color>(Oppo)>(capturedType, sq_to, 0, false);
-        oppoDirty.subIndex[num] = oppoKingSqId + getIndex<Oppo, static_cast<Color>(Oppo)>(capturedType, sq_to, 0, false);
-        
-        capturedType = rePromote(capturedType);
-        const int capturedCount = adapter->getStandCount<Us>(capturedType);
-        ownDirty.addIndex[num] = ownKingSqId + getIndex<Us, Us>(capturedType, sq_zero, capturedCount, true);
-        oppoDirty.addIndex[num] = oppoKingSqId + getIndex<Oppo, Us>(capturedType, sq_zero, capturedCount, true);
-        
-        num += (capturedType == PTK_Empty) ? 0 : 1;
+        // Kings and invalid type sentinels cannot be represented in hand features.
+        if (capturedType != PTK_Empty &&
+            capturedType != PTK_King &&
+            capturedType < NumPieceType)
+        {
+            ownDirty.subIndex[num] = ownKingSqId + getIndex<Us, static_cast<Color>(Oppo)>(capturedType, sq_to, 0, false);
+            oppoDirty.subIndex[num] = oppoKingSqId + getIndex<Oppo, static_cast<Color>(Oppo)>(capturedType, sq_to, 0, false);
+
+            capturedType = rePromote(capturedType);
+            const int capturedCount = adapter->getStandCount<Us>(capturedType);
+            ownDirty.addIndex[num] = ownKingSqId + getIndex<Us, Us>(capturedType, sq_zero, capturedCount, true);
+            oppoDirty.addIndex[num] = oppoKingSqId + getIndex<Oppo, Us>(capturedType, sq_zero, capturedCount, true);
+
+            num++;
+        }
 
         int16_t* __restrict a_ptr_own = acc[Us];
         int16_t* __restrict a_ptr_oppo = acc[Oppo];

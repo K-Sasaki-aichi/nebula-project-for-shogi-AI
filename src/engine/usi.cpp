@@ -215,21 +215,23 @@ namespace
         }
     }
 
-    void applyMoveTokens(EngineContext &ctx, const std::vector<std::string> &tokens, std::size_t fromIndex)
+    void applyMoveTokens(
+        nshogi::core::State &state,
+        const std::vector<std::string> &tokens,
+        std::size_t fromIndex)
     {
-        ensureState(ctx);
-        PLY = tokens.size();
-  
         for (std::size_t i = fromIndex; i < tokens.size(); ++i)
         {
-            // sfenToMove32はPositionを要求するため、getPosition()を渡す
-            const auto mv = nshogi::io::sfen::sfenToMove32(ctx.state->getPosition(), tokens[i]);
+            const auto mv = nshogi::io::sfen::sfenToMove32(state.getPosition(), tokens[i]);
             if (mv.isNone() || mv.isWin())
             {
                 continue;
             }
-            // StatewithNNUE の doMove が呼ばれ、NNUEの差分更新が実行される
-            ctx.state->doMove(mv);
+            if (mv.capturePieceType() == nshogi::core::PTK_King ||
+                (mv.drop() && mv.pieceType() == nshogi::core::PTK_King) ||
+                !state.isLegal(mv))
+                throw std::runtime_error("illegal move in position: " + tokens[i]);
+            state.doMove(mv);
         }
     }
 
@@ -241,9 +243,10 @@ namespace
         }
 
         std::size_t i = 1;
+        std::optional<nshogi::core::State> candidate;
         if (tokens[i] == "startpos")
         {
-            ctx.state.emplace(); // StatewithNNUE() 初期化（フル計算）
+            candidate.emplace(nshogi::core::StateBuilder::getInitialState());
             ++i;
         }
         else if (tokens[i] == "sfen")
@@ -254,8 +257,7 @@ namespace
             }
             const std::string sfen = tokens[i + 1] + " " + tokens[i + 2] + " " + tokens[i + 3] + " " + tokens[i + 4];
 
-            // nshogi::core::State を生成し、StatewithNNUE(nshogi::core::State&&) コンストラクタにムーブして渡す
-            ctx.state.emplace(nshogi::io::sfen::StateBuilder::newState(sfen));
+            candidate.emplace(nshogi::io::sfen::StateBuilder::newState(sfen));
             i += 5;
         }
         else
@@ -263,7 +265,14 @@ namespace
             return;
         }
 
-        if (i < tokens.size() && tokens[i] == "moves") { ++i; applyMoveTokens(ctx, tokens, i); }
+        if (i < tokens.size() && tokens[i] == "moves")
+        {
+            ++i;
+            applyMoveTokens(*candidate, tokens, i);
+        }
+
+        PLY = candidate->getPly();
+        ctx.state.emplace(std::move(*candidate));
     }
 
     std::string pickBestmoveSfen(EngineContext &ctx)
@@ -271,11 +280,17 @@ namespace
         ensureState(ctx);
         // MoveGenerator は nshogi::core::State を要求するため、getState() で参照を渡す
         const auto moves = nshogi::core::MoveGenerator::generateLegalMoves(ctx.state->getState());
-        if (moves.size() == 0)
+        const auto move = std::find_if(
+            moves.begin(), moves.end(), [](nshogi::core::Move32 candidate)
+            {
+                return candidate.capturePieceType() != nshogi::core::PTK_King &&
+                       !(candidate.drop() && candidate.pieceType() == nshogi::core::PTK_King);
+            });
+        if (move == moves.end())
         {
             return "resign";
         }
-        return nshogi::io::sfen::move32ToSfen(moves[0]);
+        return nshogi::io::sfen::move32ToSfen(*move);
     }
 
     void handleGo(EngineContext &ctx, const std::vector<std::string> &tokens)
@@ -506,7 +521,7 @@ int main()
 
         if (cmd == "usi")
         {
-            writeLine("id name nebula_faster_nshogi_v2.0");
+            writeLine("id name nebula_faster_nshogi_v2.5");
             writeLine("id author Sasaki, Horiuchi");
             writeLine("option name USI_Hash type spin default 256 min 16 max 4096");
             writeLine("option name USI_Ponder type check default true");

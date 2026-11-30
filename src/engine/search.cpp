@@ -147,11 +147,20 @@ namespace engine
 
         if (PLY <= 50)
         {
-            const nshogi::core::Move32 b_move = findBookMove(hash);
-            if (!b_move.isNone())
+            const nshogi::core::Move32 b_move = findBookMove(st.getState());
+            if (!b_move.isNone() &&
+                b_move.capturePieceType() != nshogi::core::PTK_King &&
+                !(b_move.drop() && b_move.pieceType() == nshogi::core::PTK_King))
             {
-                result.bestMove = b_move;
-                return result;
+                const auto legal_moves =
+                    nshogi::core::MoveGenerator::generateLegalMoves(st.getExtendedState());
+                if (std::find(legal_moves.begin(), legal_moves.end(), b_move) != legal_moves.end())
+                {
+                    std::cout << "info string book hit" << std::endl;
+                    result.bestMove = b_move;
+                    return result;
+                }
+                std::cout << "info string ignoring illegal book move" << std::endl;
             }
         }
 
@@ -169,7 +178,6 @@ namespace engine
         const int age = PLY;
         int16_t tt_score;
         ThreadData &main_td = threadData[NUM_THREADS];
-        main_td.isMain = true;
 
         nshogi::core::Move32 fallback_move = nshogi::core::Move32::MoveNone();
         int16_t prev_score = 0;

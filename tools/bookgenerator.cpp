@@ -1,286 +1,249 @@
-#include "../src/nshogi/src/io/csa.h"
-#include "../src/nshogi/src/io/sfen.h"
-#include "../src/nshogi/src/core/types.h"
+#include "../src/nshogi/src/core/positionbuilder.h"
 #include "../src/nshogi/src/core/state.h"
-#include "../src/nshogi/src/core/position.h"
-#include <fstream>
-#include <string>
-#include <iostream>
-#include <filesystem>
-#include <vector>
-#include <utility>
+#include "../src/nshogi/src/core/types.h"
+#include "../src/nshogi/src/io/csa.h"
+
 #include <algorithm>
-#include <tuple>
+#include <cctype>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 
 namespace fs = std::filesystem;
 using Move32 = nshogi::core::Move32;
-int PTK_Empty = nshogi::core::PTK_Empty;
 
-std::vector<std::tuple<uint64_t, Move32, uint32_t>> book;
-const nshogi::core::State base_hirate_state = nshogi::core::StateBuilder::getInitialState();
-int max_over_count = 0;
+namespace {
 
-/* 設定 */
-const double min_rate = 2800; // レートの下限
-const int ply_set = 40;       // 何手までの定石か
-const int min_count = 4;      // その局面が出現するべき最小値
+constexpr std::size_t kMaxPly = 40;
+using MoveCounts = std::unordered_map<uint32_t, uint64_t>;
+using PositionCounts = std::unordered_map<uint64_t, MoveCounts>;
 
-// 【改善点1】高速版：レーティング制限関数（正規表現を使わない）
-bool isHighQualityGame(const std::string& csa_data, double threshold = 2800.0) {
-    auto extractRate = [](const std::string& data, const std::string& key) -> double {
-        size_t pos = data.find(key);
-        if (pos == std::string::npos) return 0.0;
-        
-        pos += key.length();
-        size_t nl_pos = data.find('\n', pos); // 行末を探す
-        if (nl_pos == std::string::npos) nl_pos = data.length();
-        
-        std::string line = data.substr(pos, nl_pos - pos);
-        
-        // 最後の ':' 以降の数値を抽出する
-        size_t last_colon = line.find_last_of(':');
-        try {
-            if (last_colon != std::string::npos) {
-                return std::stod(line.substr(last_colon + 1));
-            } else {
-                return std::stod(line);
-            }
-        } catch (...) {
-            return 0.0;
-        }
-    };
-
-    double black_rate = extractRate(csa_data, "'black_rate:");
-    // 先手が基準を満たしていなければ後手を調べる前に弾く（高速化）
-    if (black_rate < threshold) return false;
-
-    double white_rate = extractRate(csa_data, "'white_rate:");
-    return white_rate >= threshold;
-}
-
-// 定跡追加関数
-void addBookBuf(const nshogi::core::State& full_state, std::vector<std::pair<uint64_t, Move32>>& bookBuf) {
-    // 平手専用
-    nshogi::core::State current_state = base_hirate_state.clone();
-
-    // 抽出する手数の上限
-    int max_ply = full_state.getPly();
-    int limit = std::min(max_ply, ply_set);
-
-    int over_count = 0;
-    for(int ply = 0; ply < limit; ply++ ){
-        uint64_t hash = current_state.getHash();
-        nshogi::core::Move32 move = full_state.getHistoryMove(ply);
-
-        bookBuf.push_back({hash, move});
-
-        current_state.doMove(move);
-
-        if(ply == limit - 1 && limit < max_ply) {
-            // 王手がかかっている、または次の手が駒を取る手なら、抽出上限を1手伸ばす
-            if(current_state.isInCheck() || full_state.getHistoryMove(ply + 1).capturePieceType() != PTK_Empty) {
-                limit++;
-                over_count++;
-            }
-        }
+std::string readFile(const fs::path& path) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) {
+        throw std::runtime_error("cannot open file");
     }
 
-    if(over_count > max_over_count) max_over_count = over_count;
+    std::string contents((std::istreambuf_iterator<char>(input)),
+                         std::istreambuf_iterator<char>());
+    if (input.bad()) {
+        throw std::runtime_error("failed while reading file");
+    }
+    return contents;
 }
 
-void addBook(std::vector<std::pair<uint64_t, Move32>>& bookBuf){
-    auto current = bookBuf.begin();
-    while(current != bookBuf.end()){
-        uint64_t current_hash = current->first;
-        auto next_hash_it = current;
-        while(next_hash_it != bookBuf.end() && next_hash_it->first == current_hash) next_hash_it++;
+bool isWonGame(const std::string& csa) {
+    std::size_t line_start = 0;
+    while (line_start < csa.size()) {
+        const auto line_end = csa.find('\n', line_start);
+        std::string line = csa.substr(
+            line_start,
+            line_end == std::string::npos ? std::string::npos
+                                          : line_end - line_start);
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
 
-        std::vector<std::pair<Move32, uint32_t>> move_counts;
-        for (auto it = current; it != next_hash_it; ++it) {
-            bool found = false;
-            for (auto& mc : move_counts) {
-                if (mc.first == it->second) {
-                    mc.second++;
-                    found = true;
-                    break;
+        if (line.rfind("'summary:", 0) == 0) {
+            const auto win_pos = line.find("win:");
+            if (win_pos != std::string::npos) {
+                const auto value_start = line.find_first_not_of(" \t", win_pos + 4);
+                if (value_start == std::string::npos) {
+                    return false;
                 }
-            }
-            if (!found) {
-                move_counts.push_back({it->second, 1});
+                const auto value_end = line.find_first_of(" \t", value_start);
+                std::string winner = line.substr(
+                    value_start,
+                    value_end == std::string::npos ? std::string::npos
+                                                   : value_end - value_start);
+                std::transform(winner.begin(), winner.end(), winner.begin(),
+                               [](unsigned char ch) {
+                                   return static_cast<char>(std::tolower(ch));
+                               });
+                return !winner.empty() && winner != "draw" &&
+                       winner != "jishogi" && winner != "sennichite";
             }
         }
 
-        nshogi::core::Move32 best_move;
-        uint32_t max_count = 0;
-        for (const auto& mc : move_counts) {
-            if (mc.second > max_count) {
-                max_count = mc.second;
-                best_move = mc.first;
-            }
+        if (line_end == std::string::npos) {
+            break;
         }
+        line_start = line_end + 1;
+    }
+    return false;
+}
 
-        book.push_back({current_hash, best_move, max_count});
-        current = next_hash_it;
+void addGame(const nshogi::core::State& game, PositionCounts& counts) {
+    auto current = nshogi::core::StateBuilder::getInitialState();
+    const std::size_t game_ply = game.getPly();
+    std::size_t limit = std::min(game_ply, kMaxPly);
+
+    for (std::size_t ply = 0; ply < limit; ++ply) {
+        const Move32 move = game.getHistoryMove(static_cast<uint16_t>(ply));
+        ++counts[current.getHash()][move.value()];
+        current.doMove(move);
+
+        if (ply + 1 == kMaxPly && limit < game_ply &&
+            (current.isInCheck() ||
+             game.getHistoryMove(static_cast<uint16_t>(ply + 1))
+                     .capturePieceType() != nshogi::core::PTK_Empty)) {
+            ++limit;
+        }
     }
 }
 
-void saveBook(){
-    if (book.empty()) return;
+struct BookEntry {
+    uint64_t hash;
+    Move32 move;
+    uint32_t count;
+};
 
-    std::sort(book.begin(), book.end(), [](const auto& a, const auto& b) {
-        return std::get<0>(a) < std::get<0>(b);
-    });
+std::vector<BookEntry> makeBook(const PositionCounts& counts,
+                                std::size_t rank) {
+    std::vector<BookEntry> entries;
+    entries.reserve(counts.size());
 
-    std::vector<std::tuple<uint64_t, Move32, uint32_t>> optimized_book;
+    for (const auto& [hash, move_counts] : counts) {
+        std::vector<std::pair<uint32_t, uint64_t>> ranked_moves(
+            move_counts.begin(), move_counts.end());
+        std::sort(ranked_moves.begin(), ranked_moves.end(),
+                  [](const auto& lhs, const auto& rhs) {
+                      if (lhs.second != rhs.second) {
+                          return lhs.second > rhs.second;
+                      }
+                      return lhs.first < rhs.first;
+                  });
 
-    auto current = book.begin();
-    while(current != book.end()){
-        uint64_t current_hash = std::get<0>(*current);
-        auto next_hash_it = current;
-        while(next_hash_it != book.end() && std::get<0>(*next_hash_it) == current_hash) next_hash_it++;
-
-        std::vector<std::pair<Move32, uint32_t>> move_counts;
-        for (auto it = current; it != next_hash_it; ++it) {
-            bool found = false;
-            for (auto& mc : move_counts) {
-                if (mc.first == std::get<1>(*it)) {
-                    mc.second += std::get<2>(*it);
-                    found = true;
-                    break;
-                }
-            }
-            if (!found) {
-                move_counts.push_back({std::get<1>(*it), std::get<2>(*it)});
-            }
+        if (rank >= ranked_moves.size()) {
+            continue;
         }
-
-        nshogi::core::Move32 best_move;
-        uint32_t max_count = 0;
-        for (const auto& mc : move_counts) {
-            if (mc.second > max_count) {
-                max_count = mc.second;
-                best_move = mc.first;
-            }
+        const auto [move, count] = ranked_moves[rank];
+        if (count > std::numeric_limits<uint32_t>::max()) {
+            throw std::overflow_error("move count exceeds the book format");
         }
-
-        if(max_count >= min_count) optimized_book.push_back({current_hash, best_move, max_count});
-        
-        current = next_hash_it;
+        entries.push_back(
+            {hash, Move32::fromValue(move), static_cast<uint32_t>(count)});
     }
 
-    std::ofstream ofs("book.bin", std::ios::binary);
-    
-    for (const auto& entry : optimized_book) {
-        uint64_t hash = std::get<0>(entry);
-        Move32 move = std::get<1>(entry);
-        uint32_t count = std::get<2>(entry);
+    std::sort(entries.begin(), entries.end(),
+              [](const BookEntry& lhs, const BookEntry& rhs) {
+                  return lhs.hash < rhs.hash;
+              });
+    return entries;
+}
 
-        ofs.write(reinterpret_cast<const char*>(&hash), sizeof(hash));
-        ofs.write(reinterpret_cast<const char*>(&move), sizeof(move));
-        ofs.write(reinterpret_cast<const char*>(&count), sizeof(count));
+void writeBook(const fs::path& path, const std::vector<BookEntry>& entries) {
+    std::ofstream output(path, std::ios::binary | std::ios::trunc);
+    if (!output) {
+        throw std::runtime_error("cannot create book file: " + path.string());
     }
 
-    book = std::move(optimized_book);
-    std::cout << "Complete!" << std::endl <<  "book.bin generated successfully." << std::endl;
+    for (const auto& entry : entries) {
+        output.write(reinterpret_cast<const char*>(&entry.hash),
+                     sizeof(entry.hash));
+        output.write(reinterpret_cast<const char*>(&entry.move),
+                     sizeof(entry.move));
+        output.write(reinterpret_cast<const char*>(&entry.count),
+                     sizeof(entry.count));
+    }
+    if (!output) {
+        throw std::runtime_error("failed while writing book file: " +
+                                 path.string());
+    }
 }
 
-// 【改善点2】高速版：ファイル読み込み（stringstreamを廃止し、バイナリで一括読み込み）
-std::string readFile(const std::string& path) {
-    std::ifstream ifs(path, std::ios::binary); 
-    if (!ifs) throw std::runtime_error("File not found: " + path);
-    
-    ifs.seekg(0, std::ios::end);
-    size_t size = ifs.tellg();
-    if (size == 0) return "";
-    
-    std::string buffer(size, '\0');
-    ifs.seekg(0, std::ios::beg);
-    ifs.read(&buffer[0], size);
-    
-    return buffer;
-}
+void generate(const fs::path& input_dir, const fs::path& first_book,
+              const fs::path& second_book) {
+    if (!fs::is_directory(input_dir)) {
+        throw std::runtime_error("input directory does not exist: " +
+                                 input_dir.string());
+    }
+    if (fs::absolute(first_book) == fs::absolute(second_book)) {
+        throw std::runtime_error("the two output files must be different");
+    }
 
-void bookgenerator(const std::string& dir){
-    nshogi::core::Position hirate_pos = nshogi::core::PositionBuilder::getInitialPosition();
-    std::string hirate_csa_str = nshogi::io::csa::positionToCSA(hirate_pos);
-    int processed_count = 0;
-    int file_count = 0;
+    const auto initial_position =
+        nshogi::core::PositionBuilder::getInitialPosition();
+    const std::string hirate_csa =
+        nshogi::io::csa::positionToCSA(initial_position);
+    PositionCounts counts;
+    std::size_t files_seen = 0;
+    std::size_t won_games = 0;
 
-    std::vector<std::pair<uint64_t, Move32>> bookBuf;
-    
-    // 【改善点3】メモリの事前確保（再確保によるオーバーヘッドを削減）
-    bookBuf.reserve(500000); 
+    for (const auto& entry : fs::recursive_directory_iterator(input_dir)) {
+        if (!entry.is_regular_file()) {
+            continue;
+        }
+        std::string extension = entry.path().extension().string();
+        std::transform(extension.begin(), extension.end(), extension.begin(),
+                       [](unsigned char ch) {
+                           return static_cast<char>(std::tolower(ch));
+                       });
+        if (extension != ".csa") {
+            continue;
+        }
 
-    for (const auto& entry : fs::directory_iterator(dir)) {
+        ++files_seen;
         try {
-            // 進捗表示 (1000局ごと)
-            if (file_count % 1000 == 0) {
-                std::cout << "file :  " << file_count << std::endl;
-                std::cout << "Processed " << processed_count << " high-quality games." << std::endl;
-            }
-
-            if (!fs::is_regular_file(entry)) continue;
-
-            std::string path = entry.path().string();
-            std::string csa_data = readFile(path);
-
-            // R2800以上かチェック
-            if (!isHighQualityGame(csa_data, min_rate)) {
-                file_count++;
+            const std::string csa = readFile(entry.path());
+            if (!isWonGame(csa)) {
                 continue;
             }
 
-            // Stateの構築 
-            nshogi::core::State state = nshogi::io::csa::StateBuilder::newState(csa_data);
-
-            // 平手かどうかのチェック
-            if (nshogi::io::csa::positionToCSA(state.getInitialPosition()) != hirate_csa_str) {
-                file_count++;
+            const auto game = nshogi::io::csa::StateBuilder::newState(csa);
+            if (nshogi::io::csa::positionToCSA(game.getInitialPosition()) !=
+                hirate_csa) {
                 continue;
             }
 
-            // 全ての条件をクリアしたら定跡として追加
-            addBookBuf(state, bookBuf);
-            processed_count++;
-            file_count++;
-
-            // 10000局ごとにbookと合わせる
-            if (processed_count > 0 && processed_count % 10000 == 0) {
-                std::sort(bookBuf.begin(), bookBuf.end(), [](const auto& a, const auto& b) {
-                    return a.first < b.first;
-                });
-                addBook(bookBuf);
-
-                bookBuf.clear();
-            }
-
-        } catch (const std::exception& e) {
-            std::cerr << "Error in " << entry.path() << " : " << e.what() << std::endl;
+            addGame(game, counts);
+            ++won_games;
+        } catch (const std::exception& error) {
+            std::cerr << "Skipping " << entry.path() << ": " << error.what()
+                      << '\n';
         }
     }
-    
-    // 残ったものを定跡に入れる
-    if (!bookBuf.empty()) {
-        std::sort(bookBuf.begin(), bookBuf.end(), [](const auto& a, const auto& b) {
-            return a.first < b.first;
-        });
-        addBook(bookBuf);
-    }
 
-    std::cout << "Total processed games: " << processed_count << std::endl;
-    std::cout << "Total book entries: " << book.size() << std::endl;
+    const auto first_entries = makeBook(counts, 0);
+    const auto second_entries = makeBook(counts, 1);
+    writeBook(first_book, first_entries);
+    writeBook(second_book, second_entries);
+
+    std::cout << "CSA files: " << files_seen << '\n'
+              << "Won hirate games: " << won_games << '\n'
+              << "Most-played book entries: " << first_entries.size() << '\n'
+              << "Second-most-played book entries: " << second_entries.size()
+              << '\n';
 }
 
-int main() {
-    // 棋譜の入ったフォルダ
-    std::string target_dir = "C:/Users/ksasa/source/repos/shogi_ai/kifu";
-    
-    std::cout << "Starting book generation..." << std::endl;
-    bookgenerator(target_dir);
-    
-    saveBook();
+}  // namespace
 
-    std::cout << "over : " << max_over_count << std::endl; 
+int main(int argc, char* argv[]) {
+    if (argc < 2 || argc > 4) {
+        std::cerr << "Usage: " << argv[0]
+                  << " <csa_directory> [most_played.bin] [second_most_played.bin]\n"
+                  << "Defaults: book_most_played.bin book_second_most_played.bin\n";
+        return 1;
+    }
 
+    const fs::path input_dir = argv[1];
+    const fs::path first_book =
+        argc >= 3 ? fs::path(argv[2]) : fs::path("book_most_played.bin");
+    const fs::path second_book =
+        argc >= 4 ? fs::path(argv[3]) : fs::path("book_second_most_played.bin");
+
+    try {
+        generate(input_dir, first_book, second_book);
+    } catch (const std::exception& error) {
+        std::cerr << "Error: " << error.what() << '\n';
+        return 1;
+    }
     return 0;
 }
