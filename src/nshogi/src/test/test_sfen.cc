@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2025 @nyashiki
+// Copyright (c) 2025-2026 @nyashiki
 //
 // This software is licensed under the MIT license.
 // For details, see the LICENSE file in the root of this repository.
@@ -230,6 +230,15 @@ TEST(State, SfenWithMoves) {
     TEST_ASSERT_STREQ(
         nshogi::io::sfen::positionToSfen(State.getPosition()).c_str(),
         "lnsgkg1nl/1r5s1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/7R1/LNSGKGSNL b Bb 1");
+
+    TEST_ASSERT_STREQ(nshogi::io::sfen::stateToSfen(State).c_str(),
+                      Sfen.c_str());
+}
+
+TEST(State, SfenWithPlyOffsetAndMoves) {
+    const std::string Sfen = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/"
+                             "LNSGKGSNL b - 51 moves 7g7f 3c3d 8h2b+ 3a2b";
+    nshogi::core::State State = nshogi::io::sfen::StateBuilder::newState(Sfen);
 
     TEST_ASSERT_STREQ(nshogi::io::sfen::stateToSfen(State).c_str(),
                       Sfen.c_str());

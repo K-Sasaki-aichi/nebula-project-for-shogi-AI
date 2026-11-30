@@ -1,0 +1,249 @@
+>   [33m8907f01[m[33m ([m[1;31mupstream/master[m[33m, [m[1;31mupstream/HEAD[m[33m)[m Merge pull request #120 from nyashiki/chore/version-up-to-0.3.3
+[31m|[m[32m\[m  
+[31m|[m > [33m8557403[m Update: version up to 0.3.3
+[31m|[m[31m/[m  
+>   [33m84a8ad5[m Merge pull request #119 from nyashiki/feature/speed-up-move-generator
+[33m|[m[34m\[m  
+[33m|[m > [33m8f2daff[m [Bot] clang-format
+[33m|[m > [33m9f5b321[m Add: dropping mask move generation test
+[33m|[m > [33m8b70cae[m Update: improve mate1ply
+[33m|[m > [33m2597617[m Update: compute dropping mask by bit operation
+[33m|[m > [33m4391245[m Update: speed up move generator
+[33m|[m[33m/[m  
+>   [33m2e7814d[m Merge pull request #118 from nyashiki/chore/undo-use-hash-history
+[35m|[m[36m\[m  
+[35m|[m > [33m1dd44c6[m Change: use history to restore hash
+[35m|[m[35m/[m  
+>   [33m39855b9[m Merge pull request #116 from nyashiki/chore/version-up-0.3.2
+[1;31m|[m[1;32m\[m  
+[1;31m|[m > [33m9dbef32[m Update: version up to 0.3.2
+[1;31m|[m[1;31m/[m  
+>   [33meda1b8c[m Merge pull request #115 from nyashiki/feature/clean-up-python-binding
+[1;33m|[m[1;34m\[m  
+[1;33m|[m > [33m626140a[m Add: use ccache to speed up python binding build
+[1;33m|[m > [33mb42f7c7[m Change: split into files
+[1;33m|[m > [33m66c7c12[m Change: use setup.py for Python bunding
+[1;33m|[m[1;33m/[m  
+>   [33m075ae82[m Merge pull request #114 from nyashiki/feature/improve-slider-attack-speed
+[1;35m|[m[1;36m\[m  
+[1;35m|[m > [33mcd80830[m [Bot] clang-format
+[1;35m|[m > [33m13ec8bc[m Update: improve bench code
+[1;35m|[m > [33m68f622e[m Update: 256bit for 2 rays
+[1;35m|[m > [33m9d9a112[m Update: use 256bit for Kogge-Stone algorithm
+[1;35m|[m > [33m63a1273[m Change: use Kogge-Stone algorithm instead of Dumb7Fill
+[1;35m|[m[1;35m/[m  
+>   [33mb18100d[m Merge pull request #113 from nyashiki/feature/dfpn-edge-stat
+[31m|[m[32m\[m  
+[31m|[m > [33ma1febd0[m [Bot] clang-format
+[31m|[m > [33me337285[m Fix: undefined union usage
+[31m|[m > [33m70dca9e[m Change: use edge stat instead of node stat
+> [32m|[m   [33mf06caf1[m Merge pull request #112 from nyashiki/feature/see-no-capture
+[33m|[m[34m\[m [32m\[m  
+[33m|[m > [32m|[m [33m642d850[m [Bot] clang-format
+[33m|[m > [32m|[m [33me88a3a2[m Update: SEE for non-capture moves
+[33m|[m[33m/[m [32m/[m  
+> [32m|[m   [33mf82bf1f[m Merge pull request #111 from nyashiki/chore/refactor-ml-feature-stack
+[35m|[m[36m\[m [32m\[m  
+[35m|[m > [32m|[m [33m916d67c[m [Bot] clang-format
+[35m|[m > [32m|[m [33meb7455d[m Change: functionalize process feature types
+[35m|[m > [32m|[m [33md2ba634[m Change: use bitboard for enumerating no pawn files
+[35m|[m > [32m|[m [33md03b6ac[m Add: tests for ML FeatureStack
+[35m|[m > [32m|[m [33m8c8d612[m Add: NumFeatureType
+[35m|[m[35m/[m [32m/[m  
+> [32m|[m   [33mae41933[m Merge pull request #110 from nyashiki/feature/remove-pext
+[32m|[m[1;32m\[m [32m\[m  
+[32m|[m [1;32m|[m[32m/[m  
+[32m|[m[32m/[m[1;32m|[m   
+[32m|[m > [33m5b6bcea[m [Bot] clang-format
+[32m|[m > [33meb8210e[m Update: improve lance attack BB computation
+[32m|[m > [33m102d6cb[m Fix: missing header
+[32m|[m > [33mb4643aa[m Update: cache attack BB not to compute twice
+[32m|[m > [33mace8219[m Add: tests for bishop/rook attack
+[32m|[m > [33m536ca6c[m Change: no-pext version bishop/rook attack
+[32m|[m > [33m83ca344[m Fix: make dependings
+[32m|[m > [33m371160d[m Fix: Directions[Sq][Sq] is wrongly West
+[32m|[m[32m/[m  
+>   [33m2d19a79[m Merge pull request #109 from nyashiki/fix/position-hash-48bit
+[1;33m|[m[1;34m\[m  
+[1;33m|[m > [33m93a9684[m Change: use std::mt19937_64 to generate position hash
+[1;33m|[m[1;33m/[m  
+>   [33mb46a564[m Merge pull request #108 from nyashiki/fix/ml-p-license
+[1;35m|[m[1;36m\[m  
+[1;35m|[m > [33m164259b[m Add: license
+[1;35m|[m[1;35m/[m  
+>   [33m4f5703f[m Merge pull request #107 from nyashiki/feature/compute-see-ge
+[31m|[m[32m\[m  
+[31m|[m > [33m2ed952a[m Fix: MMISRA 12.3 rule violation
+[31m|[m > [33m9bb0889[m [Bot] clang-format
+[31m|[m > [33ma4b266d[m Add: computeSEEGE()
+[31m|[m[31m/[m  
+>   [33m98a7f9b[m Merge pull request #106 from nyashiki/fix/rust-parse-csa
+[33m|[m[34m\[m  
+[33m|[m > [33m119f64d[m Fix: CSA isn't parsed correctly
+[33m|[m[33m/[m  
+>   [33mbcd79c9[m Merge pull request #105 from nyashiki/feature/aggregate-simple-teacher
+[35m|[m[36m\[m  
+[35m|[m > [33m663e3a6[m [Bot] clang-format
+[35m|[m > [33m6723bc3[m Change: aggregated Q is win rate
+[35m|[m > [33m41e4bdb[m Add: tests for teacher aggregator
+[35m|[m > [33m3bde4f8[m Add: teacher aggregator
+[35m|[m[35m/[m  
+>   [33mcb9c37f[m Merge pull request #104 from nyashiki/feature/azteacher-q-v-gameply
+[1;31m|[m[1;32m\[m  
+[1;31m|[m > [33m8b912a2[m Add: Q, V, GamePly
+[1;31m|[m[1;31m/[m  
+>   [33mc5403c7[m Merge pull request #103 from nyashiki/feature/simple-teacher-v2
+[1;33m|[m[1;34m\[m  
+[1;33m|[m > [33m78634d3[m Add: V, Q, Declared
+[1;33m|[m[1;33m/[m  
+>   [33m2e149c3[m Merge pull request #102 from nyashiki/fix/ignore-offset-to-csa-or-sfen
+[1;35m|[m[1;36m\[m  
+[1;35m|[m > [33ma15e05e[m [Bot] clang-format
+[1;35m|[m > [33m60eaa6e[m Fix: ignore PlyOffset in converting CSA or sfen
+[1;35m|[m[1;35m/[m  
+>   [33m1a945e4[m Merge pull request #101 from nyashiki/fix/az-teacher
+[31m|[m[32m\[m  
+[31m|[m > [33m9d60cab[m Fix: safer teacher loader
+[31m|[m > [33m3faaf3c[m Fix: missing std::io::binary
+[31m|[m > [33m2f36c29[m Update: enhance sanity check
+[31m|[m > [33m733581a[m Fix: attack shape
+[31m|[m > [33m9e37bf2[m Fix: parity
+[31m|[m[31m/[m  
+>   [33me3d0def[m Merge pull request #100 from nyashiki/feature/ml-ka
+[33m|[m[34m\[m  
+[33m|[m > [33ma823130[m [Bot] clang-format
+[33m|[m > [33m1eda6b1[m Fix: extractor.extract is no longer available
+[33m|[m > [33m630537b[m Update: clean up
+[33m|[m > [33m500952b[m Update: clean up
+[33m|[m > [33m923a5e6[m Update: clean up
+[33m|[m > [33m1114ecb[m Fix: multithread race
+[33m|[m > [33m2719832[m Add: test for SEE
+[33m|[m >   [33m6efdad9[m Merge pull request #99 from nyashiki/feature/see
+[33m|[m [35m|[m[36m\[m  
+[33m|[m [35m|[m > [33m3103952[m [Bot] clang-format
+[33m|[m [35m|[m > [33m9943a6c[m Update: comment
+[33m|[m [35m|[m > [33mbcca84e[m Fix: missing initializations
+[33m|[m [35m|[m > [33m0595c36[m Update: SEE logic
+[33m|[m [35m|[m > [33maad4936[m Change: compute SEE for a given Move instead of Sq
+[33m|[m [35m|[m > [33m43a77dc[m Fix: capturing might be available even there are more than one checkers
+[33m|[m [35m|[m > [33mc17b1b8[m Add: simple tests for computeSEE()
+[33m|[m [35m|[m > [33m8b2b0aa[m Add: computeSEE()
+[33m|[m [35m|[m > [33mbeb9436[m Add: tests for generateLegalSmallestMove()
+[33m|[m [35m|[m > [33maaeec02[m Add: non-const access
+[33m|[m [35m|[m > [33m07053a3[m Add: generateLegalSmallestMove()
+[33m|[m [35m|[m[35m/[m  
+[33m|[m > [33m5b9af2f[m Add: IFeatureExtractor interface
+[33m|[m > [33m6fe6489[m Change: rename KP to KA
+[33m|[m > [33me77a382[m Add: Mac's getpid()
+[33m|[m > [33mcb4d285[m Change: rename kp to ka
+[33m|[m > [33m49ea8f4[m Update: v2 Python binding
+[33m|[m > [33m6c70951[m Add: tests for FeacherExtractor
+[33m|[m > [33m287538a[m Update: v2 loader
+[33m|[m > [33m163818e[m Add: getInversed(PieceKind)
+[33m|[m > [33mb5954d6[m Add: SimpleTeacher v2
+[33m|[m > [33m179b0dc[m Update: clean up codes
+[33m|[m > [33m8b27515[m Change: rename property
+[33m|[m > [33mdac3e9d[m Update: clean up
+[33m|[m > [33m6270cab[m Add: BatchedTeacherLoader
+[33m|[m > [33m78f002f[m Add: load from char*
+[33m|[m > [33m28859ac[m Add: copy operator
+[33m|[m > [33m72b5832[m Update: use mmap in linux
+[33m|[m > [33m4507196[m Update: keep ifstream until pid changes
+[33m|[m > [33m7ec5ef8[m Add: loadAt() in simple teacher loader
+[33m|[m > [33m4e7a807[m Add: is_stable and move properties
+[33m|[m > [33m4f07819[m Add: KP and P test
+[33m|[m > [33m5ebff8f[m Add: P feature
+[33m|[m > [33m0a6af56[m Add: ML kp feature
+> [36m|[m   [33md784f8c[m Merge pull request #98 from nyashiki/fix/dfpn-argument-order
+[1;31m|[m[1;32m\[m [36m\[m  
+[1;31m|[m > [36m|[m [33mb57e083[m Fix: DfPn argument order
+[1;31m|[m [36m|[m[36m/[m  
+> [36m|[m   [33md5374fb[m Merge pull request #97 from nyashiki/fix/sfen-parse-moves-token
+[1;33m|[m[1;34m\[m [36m\[m  
+[1;33m|[m > [36m|[m [33m7437f88[m Fix: wrong indexing for "moves" token
+[1;33m|[m [36m|[m[36m/[m  
+> [36m|[m   [33mbd77b0a[m Merge pull request #96 from nyashiki/chore/move-state-helper
+[1;35m|[m[1;36m\[m [36m\[m  
+[1;35m|[m > [36m|[m [33m75fc175[m Fix: move StateHelper
+[1;35m|[m [36m|[m[36m/[m  
+> [36m|[m   [33m473bb4b[m Merge pull request #95 from nyashiki/feature/enhance-assert-and-exception
+[31m|[m[32m\[m [36m\[m  
+[31m|[m > [36m|[m [33ma0dca95[m Update: enhance assert and exception
+[31m|[m [36m|[m[36m/[m  
+> [36m|[m   [33mac8679f[m Merge pull request #94 from nyashiki/fix/legal-check-square-range-first
+[33m|[m[34m\[m [36m\[m  
+[33m|[m > [36m|[m [33m24ae827[m Fix: check square range first in isLegal()
+[33m|[m [36m|[m[36m/[m  
+> [36m|[m   [33m07d508f[m Merge pull request #93 from nyashiki/chore/inline-constexpr-array
+[35m|[m[36m\[m [36m\[m  
+[35m|[m > [36m|[m [33m589ed7c[m Change: make constexpr array inline
+[35m|[m [36m|[m[36m/[m  
+> [36m|[m   [33m3ce0ee4[m Merge pull request #92 from nyashiki/chore/missing-include
+[1;31m|[m[1;32m\[m [36m\[m  
+[1;31m|[m > [36m|[m [33m9ca0e27[m Add: include algorithm
+[1;31m|[m [36m|[m[36m/[m  
+> [36m|[m   [33m913a929[m Merge pull request #91 from nyashiki/fix/c-api-initialization-thread-safe
+[36m|[m[1;34m\[m [36m\[m  
+[36m|[m [1;34m|[m[36m/[m  
+[36m|[m[36m/[m[1;34m|[m   
+[36m|[m > [33mc3f2064[m Fix: make C API initialization thread safe
+[36m|[m[36m/[m  
+>   [33mc5b0d3e[m Merge pull request #90 from nyashiki/fix/extended-state-include-guard
+[1;35m|[m[1;36m\[m  
+[1;35m|[m > [33me7f19df[m Fix: typo
+[1;35m|[m > [33m1ae01d2[m Add: include guard
+[1;35m|[m[1;35m/[m  
+>   [33m0a3ab0c[m Merge pull request #89 from nyashiki/feature/state-is-legal
+[31m|[m[32m\[m  
+[31m|[m > [33m94a9791[m [Bot] clang-format
+[31m|[m > [33m476d4bf[m Add: add getSliderAttackBB()
+[31m|[m > [33m0c9fc62[m Add: test for State::isLegal()
+[31m|[m > [33m5aa9f4c[m Add: State::isLegal()
+[31m|[m > [33m36ba2ee[m Fix: wrong bit mask
+[31m|[m[31m/[m  
+>   [33m72d6c0c[m Merge pull request #88 from nyashiki/feature/is-last-move-dropping-a-pawn
+[33m|[m[34m\[m  
+[33m|[m > [33m6fccc66[m [Bot] clang-format
+[33m|[m > [33m00f03a7[m Add: State::isLastMoveDroppingAPawn()
+[33m|[m[33m/[m  
+>   [33m6d20953[m Merge pull request #87 from nyashiki/feature/faster-do-move
+[35m|[m[36m\[m  
+[35m|[m > [33m9e32821[m [Bot] clang-format
+[35m|[m > [33mc45bc2c[m Fix: getStepAttackBB() can accept sliders
+[35m|[m > [33mfe494cb[m Fix: add inline not to be defined multiple times
+[35m|[m > [33m4abe831[m Change: set checkers incrementally
+[35m|[m > [33mc91a60d[m Change: getAttackBB() now accepts PTK_ProBishop and PTK_ProRook
+[35m|[m > [33m1175b41[m Update: smaller size of attack bb
+[35m|[m[35m/[m  
+>   [33me0edfae[m[33m ([m[1;33mtag: [m[1;33mcompetition/wcsc36[m[33m)[m Merge pull request #85 from nyashiki/chore/version-up-0.3.1
+[1;31m|[m[1;32m\[m  
+[1;31m|[m > [33m6b4a9cc[m Update: version up to 0.3.1
+[1;31m|[m[1;31m/[m  
+>   [33mb2aef31[m Merge pull request #84 from nyashiki/fix/csa-parse-piece-disappear
+[1;33m|[m[1;34m\[m  
+[1;33m|[m > [33mb527d52[m [Bot] clang-format
+[1;33m|[m > [33m57a5bdc[m Add: a test for reproduction
+[1;33m|[m > [33m9865e62[m Fix: wrong piece placement after parse a line
+[1;33m|[m > [33m3ac6131[m Add: skip CSA comment
+[1;33m|[m[1;33m/[m  
+>   [33m215a020[m Merge pull request #82 from nyashiki/chore/version-up-to-0.3.0
+[1;35m|[m[1;36m\[m  
+[1;35m|[m > [33m27e8846[m Update: version up to 0.3.0
+[1;35m|[m[1;35m/[m  
+>   [33m13d4e6f[m Merge pull request #81 from nyashiki/feature/update-license-2026
+[31m|[m[32m\[m  
+[31m|[m > [33m8f14fc1[m Update: update license 2026
+[31m|[m[31m/[m  
+>   [33m0f30b3d[m Merge pull request #80 from nyashiki/chore/extended-state-comment-specing
+[33m|[m[34m\[m  
+[33m|[m > [33m77881db[m Fix: spacing
+[33m|[m[33m/[m  
+>   [33m8b964ec[m Merge pull request #79 from nyashiki/fix/strip-sfen-string
+[35m|[m[36m\[m  
+[35m|[m > [33me575aef[m [Bot] clang-format
+[35m|[m > [33ma51ad7e[m Fix: strip last CRLF in sfen string
+[35m|[m[35m/[m  
+> [33ma548a67[m Merge pull request #78 from nyashiki/feature/extended-state
+> [33m6148db2[m [Bot] clang-format
+> [33me03874e[m Add: add null move in Move16 as well
+< [33m3207b82[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mfeature/extended-state[m[33m)[m WIP:restore local change after merge

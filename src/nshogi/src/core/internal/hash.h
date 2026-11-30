@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2025 @nyashiki
+// Copyright (c) 2025-2026 @nyashiki
 //
 // This software is licensed under the MIT license.
 // For details, see the LICENSE file in the root of this repository.
@@ -39,6 +39,10 @@ struct Hash {
 
     inline void updateColor() noexcept {
         Value ^= ColorHash;
+    }
+
+    inline void setValue(HashValueType SavedValue) noexcept {
+        Value = SavedValue;
     }
 
     inline HashValueType getValue() const noexcept {

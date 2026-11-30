@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2025 @nyashiki
+// Copyright (c) 2025-2026 @nyashiki
 //
 // This software is licensed under the MIT license.
 // For details, see the LICENSE file in the root of this repository.
@@ -123,13 +123,6 @@ class State {
     bool isAttacked(Color C, Square Sq) const noexcept;
 
     ///
-    /// @brief Return true if the move is legal.
-    ///
-    bool isLegalMove(Color C, Move32 Move) const noexcept;
-
-    bool isLegalQuietMove(Color C, Move32 Move) const noexcept;
-
-    ///
     /// @brief Get the square location of the king piece.
     /// @param C The color of the king.
     ///
@@ -157,6 +150,31 @@ class State {
     /// @brief Check if the current player can win by declaration.
     ///
     bool canDeclare() const noexcept;
+
+    ///
+    /// @brief Return true if the last move was a pawn drop.
+    ///
+    /// Note: Return false when called at the intiial position
+    /// (i.e., getPly() == 0).
+    ///
+    bool isLastMoveDroppingAPawn() const noexcept;
+
+    ///
+    /// @brief Check if a move is legal for the current player.
+    /// @param Move The move to be checked.
+    ///
+    bool isLegal(Move16 Move) const noexcept;
+
+    ///
+    /// @brief Check if a move is legal for the current player.
+    ///
+    /// This function checks same conditions as `isLegal(Move16)`,
+    /// but it also checks the validity of piece type and
+    /// capture piece type that are held in `Move32`.
+    ///
+    /// @param Move The move to be checked.
+    ///
+    bool isLegal(Move32 Move) const noexcept;
 
  protected:
     internal::StateImpl* Impl;

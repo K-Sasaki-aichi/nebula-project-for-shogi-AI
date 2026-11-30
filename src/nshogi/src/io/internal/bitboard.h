@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2025 @nyashiki
+// Copyright (c) 2025-2026 @nyashiki
 //
 // This software is licensed under the MIT license.
 // For details, see the LICENSE file in the root of this repository.
@@ -20,7 +20,7 @@ namespace io {
 namespace internal {
 namespace bitboard {
 
-void print(const core::internal::bitboard::Bitboard& BB) {
+inline void print(const core::internal::bitboard::Bitboard& BB) {
     auto SquareIt = core::SquareIterator<core::IterateOrder::NWSE>();
 
     for (auto It = SquareIt.begin(); It != SquareIt.end(); ++It) {

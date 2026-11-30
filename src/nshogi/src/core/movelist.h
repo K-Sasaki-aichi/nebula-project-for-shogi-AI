@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2025 @nyashiki
+// Copyright (c) 2025-2026 @nyashiki
 //
 // This software is licensed under the MIT license.
 // For details, see the LICENSE file in the root of this repository.
@@ -11,8 +11,8 @@
 #define NSHOGI_CORE_MOVELIST_H
 
 #include "types.h"
-#include <cstddef>
 #include <algorithm>
+#include <cstddef>
 
 namespace nshogi {
 namespace core {
@@ -38,6 +38,14 @@ struct MoveList {
     MoveList& operator=(const MoveList&) = delete;
     MoveList& operator=(MoveList&&) = delete;
 
+    inline Move32* begin() noexcept {
+        return Moves;
+    }
+
+    inline Move32* end() noexcept {
+        return Tail;
+    }
+
     inline const Move32* begin() const noexcept {
         return Moves;
     }
@@ -47,6 +55,10 @@ struct MoveList {
     }
 
     inline Move32 operator[](std::size_t Index) const noexcept {
+        return Moves[Index];
+    }
+
+    inline Move32& operator[](std::size_t Index) noexcept {
         return Moves[Index];
     }
 

@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2025 @nyashiki
+// Copyright (c) 2025-2026 @nyashiki
 //
 // This software is licensed under the MIT license.
 // For details, see the LICENSE file in the root of this repository.
@@ -11,6 +11,7 @@
 #include "../core/internal/utils.h"
 #include "../core/squareiterator.h"
 
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -103,6 +104,8 @@ core::PieceTypeKind CSAToPieceType(const std::string& CSA) noexcept {
 }
 
 core::PieceKind CSAToPiece(const std::string& CSA) noexcept {
+    assert(!CSA.empty());
+
     core::PieceTypeKind Type = CSAToPieceType(CSA.substr(1));
 
     if (Type == core::PTK_Empty) {
@@ -185,6 +188,11 @@ core::Move32 CSAToMove32(const core::Position& Pos, const std::string& CSA) {
     core::PieceTypeKind CaptureType = core::getPieceType(Pos.pieceOn(ToSq));
 
     if (FromType != Type) {
+        // CSA encodes a promoting move by writing the *promoted* piece
+        // type, while the move's `FromType` is the piece's type before
+        // promotion.
+        assert(Type == core::promotePieceType(FromType));
+
         return core::Move32::boardPromotingMove(FromSq, ToSq, FromType,
                                                 CaptureType);
     } else {
@@ -247,8 +255,8 @@ std::string stateToCSA(const core::State& State) {
     SStream << positionToCSA(State.getInitialPosition());
     core::Color Color = State.getInitialPosition().sideToMove();
 
-    if (State.getPly() > 0) {
-        for (uint16_t Ply = 0; Ply < State.getPly(); ++Ply) {
+    if (State.getPly(false) > 0) {
+        for (uint16_t Ply = 0; Ply < State.getPly(false); ++Ply) {
             SStream << move32ToCSA(State.getHistoryMove(Ply), Color) << "\n";
             Color = ~Color;
         }
@@ -271,6 +279,10 @@ core::Position PositionBuilder::newPosition(const std::string& CSA) {
     int InputRowCount = 0;
 
     for (const auto& CSALine : CSASplitted) {
+        if (CSALine.empty() || CSALine[0] == '\'') {
+            continue;
+        }
+
         if (CSALine == "+") {
             Builder.setColor(core::Black);
             continue;
@@ -341,6 +353,7 @@ core::Position PositionBuilder::newPosition(const std::string& CSA) {
             for (const auto Type : StandPieceTypes) {
                 Builder.setStand(Black, Type, StandCounts[Type]);
             }
+            continue;
         } else if (Token == "P-") {
             std::size_t Cursor = 2;
             uint32_t StandCounts[16] = {};
@@ -361,6 +374,7 @@ core::Position PositionBuilder::newPosition(const std::string& CSA) {
             for (const auto Type : StandPieceTypes) {
                 Builder.setStand(White, Type, StandCounts[Type]);
             }
+            continue;
         } else {
             continue;
         }
@@ -394,6 +408,10 @@ StateBuilder::StateBuilder(const std::string& CSA)
     bool MoveWinDetected = false;
 
     for (const auto& CSALine : CSASplitted) {
+        if (CSALine.empty() || CSALine[0] == '\'') {
+            continue;
+        }
+
         auto CSAMove = internal::utils::split(CSALine, ',')[0];
         if (CSAMove.size() == 7) {
             if (CSALine[0] == '+' || CSALine[0] == '-') {
