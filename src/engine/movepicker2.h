@@ -412,6 +412,8 @@ namespace engine
             const auto captureMoves = ::nshogi::core::MoveGenerator::generateLegalCaptureMoves(state_);
             for (const auto mv : captureMoves)
             {
+                if (isInvalidSearchMove_(mv))
+                    continue;
                 if (cap_count_ >= MaxMoves)
                     break;
                 if (!info_.hashMove.isNone() && mv == info_.hashMove)
