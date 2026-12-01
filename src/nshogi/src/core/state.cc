@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2025 @nyashiki
+// Copyright (c) 2025-2026 @nyashiki
 //
 // This software is licensed under the MIT license.
 // For details, see the LICENSE file in the root of this repository.
@@ -85,14 +85,6 @@ void State::undoMove() {
     Impl->undoMove();
 }
 
-void State::doNullMove() noexcept {
-    Impl->doNullMove();
-}
-
-void State::undoNullMove() {
-    Impl->undoNullMove();
-}
-
 RepetitionStatus State::getRepetitionStatus(bool Strict) const noexcept {
     if (Strict) {
         return Impl->getRepetitionStatus<true>();
@@ -103,30 +95,6 @@ RepetitionStatus State::getRepetitionStatus(bool Strict) const noexcept {
 
 bool State::isInCheck() const noexcept {
     return !Impl->getCheckerBB().isZero();
-}
-
-bool State::isAttacked(Color C, Square Sq) const noexcept {
-    if (C == Black) {
-        return Impl->isAttacked<Black>(Sq);
-    } else {
-        return Impl->isAttacked<White>(Sq);
-    }
-}
-
-bool State::isLegalQuietMove(Color C, Move32 Move) const noexcept {
-    if(C == Black) {
-        return Impl->isLegalQuietMove<Black>(Move);
-    } else {
-        return Impl->isLegalQuietMove<White>(Move);
-    }
-}
-
-bool State::isLegalMove(Color C, Move32 Move) const noexcept {
-    if(C == Black) {
-        return Impl->isLegalMove<Black>(Move);
-    } else {
-        return Impl->isLegalMove<White>(Move);
-    }
 }
 
 Square State::getKingSquare(Color C) const noexcept {
@@ -152,6 +120,26 @@ uint8_t State::computePieceScore(Color C, uint8_t SliderScoreUnit,
 
 bool State::canDeclare() const noexcept {
     return Impl->canDeclare();
+}
+
+bool State::isLastMoveDroppingAPawn() const noexcept {
+    return Impl->isLastMoveDroppingAPawn();
+}
+
+bool State::isLegal(Move16 Move) const noexcept {
+    if (getSideToMove() == Black) {
+        return Impl->isLegal<Black>(Move);
+    } else {
+        return Impl->isLegal<White>(Move);
+    }
+}
+
+bool State::isLegal(Move32 Move) const noexcept {
+    if (getSideToMove() == Black) {
+        return Impl->isLegal<Black>(Move);
+    } else {
+        return Impl->isLegal<White>(Move);
+    }
 }
 
 } // namespace core

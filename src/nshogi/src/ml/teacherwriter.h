@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2025 @nyashiki
+// Copyright (c) 2025-2026 @nyashiki
 //
 // This software is licensed under the MIT license.
 // For details, see the LICENSE file in the root of this repository.
@@ -24,9 +24,8 @@ class ThreadsafeTeacherWriter {
     ThreadsafeTeacherWriter(const std::string& TeacherPath);
 
     void write(const TeacherType& Teacher);
-    static void
-    shuffle(const TeacherLoaderForFixedSizeTeacher<TeacherType>& Loader,
-            const std::string& OutputPath, uint64_t Seed);
+    static void shuffle(TeacherLoaderForFixedSizeTeacher<TeacherType>& Loader,
+                        const std::string& OutputPath, uint64_t Seed);
 
  private:
     std::mutex Mutex;

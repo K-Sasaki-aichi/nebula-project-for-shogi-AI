@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2025 @nyashiki
+// Copyright (c) 2025-2026 @nyashiki
 //
 // This software is licensed under the MIT license.
 // For details, see the LICENSE file in the root of this repository.
@@ -54,6 +54,8 @@ enum class FeatureType {
     FT_MyAttack, FT_OpAttack,
 
     FT_MyDeclarationRemaining, FT_OpDeclarationRemaining,
+
+    NumFeatureType,
 };
 // clang-format on
 
