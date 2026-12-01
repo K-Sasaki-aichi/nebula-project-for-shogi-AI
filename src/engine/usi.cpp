@@ -521,7 +521,7 @@ int main()
 
         if (cmd == "usi")
         {
-            writeLine("id name nebula_v3.5");
+            writeLine("id name nebula_v3.6");
             writeLine("id author Sasaki, Horiuchi");
             writeLine("option name USI_Hash type spin default 256 min 16 max 4096");
             writeLine("option name USI_Ponder type check default true");

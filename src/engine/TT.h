@@ -21,6 +21,7 @@ namespace engine
         std::atomic<uint8_t> depth{0};
         std::atomic<uint8_t> age{0};
         std::atomic<uint8_t> bound{BOUND_NONE};
+        std::atomic<uint8_t> sequence{0}; // Odd while a writer owns the slot.
     };
     class TranspositionTable
     {
@@ -76,6 +77,7 @@ namespace engine
                 table[i].depth.store(0, std::memory_order_relaxed);
                 table[i].age.store(0, std::memory_order_relaxed);
                 table[i].bound.store(BOUND_NONE, std::memory_order_relaxed);
+                table[i].sequence.store(0, std::memory_order_relaxed);
             }
         }
 
@@ -92,7 +94,11 @@ namespace engine
 
             uint32_t key = static_cast<uint32_t>(hash >> 32);
 
-            uint32_t k1 = entry.key.load(std::memory_order_acquire);
+            const uint8_t seq1 = entry.sequence.load(std::memory_order_seq_cst);
+            if (seq1 & 1)
+                return false;
+
+            uint32_t k1 = entry.key.load(std::memory_order_relaxed);
 
             if (k1 != key)
                 return false;
@@ -112,11 +118,9 @@ namespace engine
             out.bound =
                 entry.bound.load(std::memory_order_relaxed);
 
-            // 安全のためのダブルチェック
-            const uint32_t k2 =
-                entry.key.load(std::memory_order_acquire);
+            const uint8_t seq2 = entry.sequence.load(std::memory_order_seq_cst);
 
-            return k1 == k2 && k2 == key;
+            return seq1 == seq2 && !(seq2 & 1);
         }
 
         inline void store(uint64_t hash,
@@ -129,6 +133,22 @@ namespace engine
         {
             TTSlot &entry = table[hash & mask];
             uint32_t key = static_cast<uint32_t>(hash >> 32);
+
+            uint8_t seq = entry.sequence.load(std::memory_order_relaxed);
+            while (true)
+            {
+                if (seq & 1)
+                {
+                    seq = entry.sequence.load(std::memory_order_relaxed);
+                    continue;
+                }
+
+                if (entry.sequence.compare_exchange_weak(
+                        seq, static_cast<uint8_t>(seq + 1),
+                        std::memory_order_seq_cst,
+                        std::memory_order_relaxed))
+                    break;
+            }
 
             bool replace = false;
 
@@ -161,11 +181,12 @@ namespace engine
                 }
             }
 
-            if(!replace) return;
-
-        // 書き込み途中であることを示すキー
-            entry.key.store(
-                key ^ 1u, std::memory_order_relaxed);
+            if (!replace)
+            {
+                entry.sequence.store(static_cast<uint8_t>(seq + 2),
+                                     std::memory_order_seq_cst);
+                return;
+            }
 
             entry.move.store(
                 move.value(), std::memory_order_relaxed);
@@ -182,9 +203,10 @@ namespace engine
                 static_cast<uint8_t>(bound),
                 std::memory_order_relaxed);
                 
-            // 最後にキーを公開する
             entry.key.store(
-                key, std::memory_order_release);
+                key, std::memory_order_relaxed);
+            entry.sequence.store(static_cast<uint8_t>(seq + 2),
+                                 std::memory_order_seq_cst);
         }
     };
 
