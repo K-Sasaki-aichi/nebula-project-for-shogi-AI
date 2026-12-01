@@ -28,4 +28,4 @@ void loadBook(const std::string& filename);
  * @return 合致する指し手。見つからない場合は Move32() (isNone() == true) を返します
  */
 nshogi::core::Move32 findBookMove(const nshogi::core::State& current_state,
-                                  double top_rate = 0.0);
+                                  double top_rate = 1.0);
