@@ -1,12 +1,13 @@
 #pragma once
 
 #include "../nshogi/src/core/state.h"
+#include "../nshogi/src/core/extendedstate.h"
 #include "../nshogi/src/core/position.h"
 #include "../nshogi/src/core/statebuilder.h"
 #include "../nshogi/src/core/movegenerator.h"
 #include "../model/weights.h"
 #include "../nshogi/src/core/internal/stateadapter.h"
-#include "../../nshogi/src/core/types.h"
+#include "../nshogi/src/core/types.h"
 #include "nn/nnue_nn.h"
 #include <stdio.h>
 #include <string.h>
@@ -166,7 +167,7 @@ struct alignas(64) StateInfo{
 
 class StatewithNNUE {
 private:
-    nshogi::core::State state;
+    nshogi::core::ExtendedState state;
 
     // インデックスを入れておく配列
     // こうしておくことでCPU内部レベルでは早くなる
@@ -576,7 +577,7 @@ public:
 
     void setAcc(const int32_t index);
 
-    inline nshogi::core::State& getState() {return state;}
+    inline nshogi::core::ExtendedState& getState() {return state;}
     inline const nshogi::core::Position& getPosition() const {return state.getPosition();}
 
     inline nshogi::core::Color getSideToMove() const { return state.getSideToMove(); }

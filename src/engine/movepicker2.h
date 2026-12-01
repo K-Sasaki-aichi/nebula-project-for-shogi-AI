@@ -47,9 +47,13 @@ namespace engine
         using namespace nshogi::core;
         Square to = move.to();
         Color opponent = ~state.getSideToMove();
+        internal::ImmutableStateAdapter adapter(state);
 
-        // 追加したラッパー関数でタダ取り判定（1-ply check）
-        if (!state.isAttacked(opponent, to)) {
+        // 最新版nshogiの状態アダプターでタダ取り判定（1-ply check）
+        const bool is_attacked = opponent == Black
+            ? adapter->isAttacked<Black>(to)
+            : adapter->isAttacked<White>(to);
+        if (!is_attacked) {
             return true; // 相手の紐がない完全なタダ取り！
         }
 
@@ -173,7 +177,7 @@ namespace engine
                 {
                     using namespace nshogi::core;
                     stage_ = Stage::GenerateCaptures;
-                    if (!info_.hashMove.isNone() && state_.isLegalMove(C_, info_.hashMove))
+                    if (!info_.hashMove.isNone() && state_.isLegal(info_.hashMove))
                     {
                         if constexpr (isQsearch) {
                             // 王手されている場合も使用
@@ -233,12 +237,12 @@ namespace engine
                 {
                     stage_ = Stage::GenerateQuiets;
                     //if(is_in_check_) break;
-                    // !isCapture_(info_.killer1) は isLegalMoveで判定済みなので消去
+                    // !isCapture_(info_.killer1) は isLegalで判定済みなので消去
                     if (!info_.killer1.isNone() && info_.killer1 != info_.hashMove && 
-                        state_.isLegalMove(C_, info_.killer1))
+                        state_.isLegal(info_.killer1))
                         return info_.killer1;
                     if (!info_.killer2.isNone() && info_.killer2 != info_.hashMove && 
-                        info_.killer2 != info_.killer1 && state_.isLegalMove(C_, info_.killer2))
+                        info_.killer2 != info_.killer1 && state_.isLegal(info_.killer2))
                         return info_.killer2;
                     break;
                 }

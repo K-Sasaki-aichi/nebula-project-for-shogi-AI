@@ -1,33 +1,33 @@
-# USI engine build (does NOT modify the original src/makefile)
-# Usage (MSYS2 MINGW64):
-#   cd src
+# USI engine build for MSYS2 MINGW64.
+#
+# Existing nshogi library:
 #   mingw32-make -f Makefile.usi usi
 #
-# If you want to build nshogi automatically first:
-#   mingw32-make -f Makefile.usi nshogi usi
+# Rebuild nshogi and then the engine:
+#   mingw32-make -j8 -f Makefile.usi nshogi
+#   mingw32-make -f Makefile.usi usi
 #
-# 1. ライブラリをAVX2有効でビルド
-# make -f Makefile.usi nshogi AVX2=1
+# Clean the engine and nshogi:
+#   mingw32-make -f Makefile.usi clean
 #
-# 2. 本体をさらに強力なオプションでビルド
-# make -f Makefile.usi usi CXXFLAGS="-std=c++2b -I./nshogi/src -march=native -O3 -ffast-math -flto -fno-rtti -DUSE_PEXT"
+# Clean only the USI engine:
+#   mingw32-make -f Makefile.usi clean-usi
 
-CXX ?= clang++
+CXX = clang++
 NSHOGI_BUILD ?= release
 
 NSHOGI_OBJDIR := nshogi/build/$(NSHOGI_BUILD)_$(CXX)
 
-# Keep flags close to the existing src/makefile defaults.
+# These flags target the local CPU. Do not distribute this binary to other
+# CPU models without changing -march=native.
 CXXFLAGS ?= -std=c++2b -I./nshogi/src -mtune=native -march=native -O3 -pthread
-#CXXFLAGS ?= -std=c++2b -I./nshogi/src -mtune=native -march=native -O3 -g -fno-omit-frame-pointer
-#CXXFLAGS ?= -std=c++2b -I./nshogi/src -mtune=native -march=native -O0 -g -pg -fno-omit-frame-pointer
-CXXFLAGS += -ffast-math -fno-rtti -fno-stack-protector -flto
-CXXFLAGS += -flto -fuse-ld=lld
+CXXFLAGS += -ffast-math -fno-rtti -fno-stack-protector -flto -DUSE_PEXT
+CXXFLAGS += -fuse-ld=lld
 
 LDFLAGS ?= -L./$(NSHOGI_OBJDIR)/lib -lnshogi_static -pthread
 #LDFLAGS  += -pg
 
-USI_TARGET ?= nebula_new.exe
+USI_TARGET ?= nebula_newNshogi_v1.exe
 USI_SRCS := \
 	engine/usi.cpp \
 	engine/search.cpp \
@@ -35,7 +35,7 @@ USI_SRCS := \
 	model/weights.cpp \
 	book/book.cpp
 
-.PHONY: usi nshogi clean
+.PHONY: usi nshogi clean clean-usi clean-nshogi
 
 usi:
 	$(CXX) $(CXXFLAGS) $(USI_SRCS) -o $(USI_TARGET) $(LDFLAGS)
@@ -43,5 +43,10 @@ usi:
 nshogi:
 	$(MAKE) -C nshogi libnshogi BUILD=$(NSHOGI_BUILD) AVX2=1 CXX=$(CXX)
 
-clean:
+clean-nshogi:
+	$(MAKE) -C nshogi clean BUILD=$(NSHOGI_BUILD) CXX=$(CXX)
+
+clean-usi:
 	rm -f $(USI_TARGET) $(USI_SRCS:.cpp=.o)
+
+clean: clean-nshogi clean-usi
