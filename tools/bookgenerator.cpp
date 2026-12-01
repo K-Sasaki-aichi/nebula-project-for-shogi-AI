@@ -21,7 +21,6 @@ using Move32 = nshogi::core::Move32;
 
 namespace {
 
-constexpr std::size_t kMaxPly = 40;
 using MoveCounts = std::unordered_map<uint32_t, uint64_t>;
 using PositionCounts = std::unordered_map<uint64_t, MoveCounts>;
 
@@ -36,7 +35,20 @@ std::string readFile(const fs::path& path) {
     if (input.bad()) {
         throw std::runtime_error("failed while reading file");
     }
-    return contents;
+
+    std::string normalized;
+    normalized.reserve(contents.size());
+    for (std::size_t i = 0; i < contents.size(); ++i) {
+        if (contents[i] == '\r') {
+            if (i + 1 < contents.size() && contents[i + 1] == '\n') {
+                ++i;
+            }
+            normalized.push_back('\n');
+        } else {
+            normalized.push_back(contents[i]);
+        }
+    }
+    return normalized;
 }
 
 bool isWonGame(const std::string& csa) {
@@ -82,20 +94,12 @@ bool isWonGame(const std::string& csa) {
 
 void addGame(const nshogi::core::State& game, PositionCounts& counts) {
     auto current = nshogi::core::StateBuilder::getInitialState();
-    const std::size_t game_ply = game.getPly();
-    std::size_t limit = std::min(game_ply, kMaxPly);
+    const uint16_t game_ply = game.getPly();
 
-    for (std::size_t ply = 0; ply < limit; ++ply) {
-        const Move32 move = game.getHistoryMove(static_cast<uint16_t>(ply));
+    for (uint16_t ply = 0; ply < game_ply; ++ply) {
+        const Move32 move = game.getHistoryMove(ply);
         ++counts[current.getHash()][move.value()];
         current.doMove(move);
-
-        if (ply + 1 == kMaxPly && limit < game_ply &&
-            (current.isInCheck() ||
-             game.getHistoryMove(static_cast<uint16_t>(ply + 1))
-                     .capturePieceType() != nshogi::core::PTK_Empty)) {
-            ++limit;
-        }
     }
 }
 
@@ -159,6 +163,22 @@ void writeBook(const fs::path& path, const std::vector<BookEntry>& entries) {
     }
 }
 
+void showProgress(std::size_t completed, std::size_t total) {
+    constexpr std::size_t kBarWidth = 20;
+    const std::size_t percent = completed * 100 / total;
+    const std::size_t filled = percent * kBarWidth / 100;
+
+    std::cout << '\r' << "Progress [";
+    for (std::size_t i = 0; i < kBarWidth; ++i) {
+        std::cout << (i < filled ? '#' : ' ');
+    }
+    std::cout << "] " << percent << "% (" << completed << '/' << total << ')'
+              << std::flush;
+    if (completed == total) {
+        std::cout << '\n';
+    }
+}
+
 void generate(const fs::path& input_dir, const fs::path& first_book,
               const fs::path& second_book) {
     if (!fs::is_directory(input_dir)) {
@@ -174,9 +194,7 @@ void generate(const fs::path& input_dir, const fs::path& first_book,
     const std::string hirate_csa =
         nshogi::io::csa::positionToCSA(initial_position);
     PositionCounts counts;
-    std::size_t files_seen = 0;
-    std::size_t won_games = 0;
-
+    std::vector<fs::path> csa_files;
     for (const auto& entry : fs::recursive_directory_iterator(input_dir)) {
         if (!entry.is_regular_file()) {
             continue;
@@ -186,28 +204,35 @@ void generate(const fs::path& input_dir, const fs::path& first_book,
                        [](unsigned char ch) {
                            return static_cast<char>(std::tolower(ch));
                        });
-        if (extension != ".csa") {
-            continue;
+        if (extension == ".csa") {
+            csa_files.push_back(entry.path());
+        }
+    }
+
+    std::size_t won_games = 0;
+    std::size_t next_progress_percent = 5;
+
+    for (std::size_t i = 0; i < csa_files.size(); ++i) {
+        const auto& path = csa_files[i];
+        try {
+            const std::string csa = readFile(path);
+            if (isWonGame(csa)) {
+                const auto game = nshogi::io::csa::StateBuilder::newState(csa);
+                if (nshogi::io::csa::positionToCSA(game.getInitialPosition()) ==
+                    hirate_csa) {
+                    addGame(game, counts);
+                    ++won_games;
+                }
+            }
+        } catch (const std::exception& error) {
+            std::cerr << "Skipping " << path << ": " << error.what() << '\n';
         }
 
-        ++files_seen;
-        try {
-            const std::string csa = readFile(entry.path());
-            if (!isWonGame(csa)) {
-                continue;
-            }
-
-            const auto game = nshogi::io::csa::StateBuilder::newState(csa);
-            if (nshogi::io::csa::positionToCSA(game.getInitialPosition()) !=
-                hirate_csa) {
-                continue;
-            }
-
-            addGame(game, counts);
-            ++won_games;
-        } catch (const std::exception& error) {
-            std::cerr << "Skipping " << entry.path() << ": " << error.what()
-                      << '\n';
+        const std::size_t completed = i + 1;
+        const std::size_t percent = completed * 100 / csa_files.size();
+        if (percent >= next_progress_percent || completed == csa_files.size()) {
+            showProgress(completed, csa_files.size());
+            next_progress_percent = (percent / 5 + 1) * 5;
         }
     }
 
@@ -216,7 +241,7 @@ void generate(const fs::path& input_dir, const fs::path& first_book,
     writeBook(first_book, first_entries);
     writeBook(second_book, second_entries);
 
-    std::cout << "CSA files: " << files_seen << '\n'
+    std::cout << "CSA files: " << csa_files.size() << '\n'
               << "Won hirate games: " << won_games << '\n'
               << "Most-played book entries: " << first_entries.size() << '\n'
               << "Second-most-played book entries: " << second_entries.size()
