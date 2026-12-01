@@ -195,7 +195,7 @@ namespace
         // ファイルが見つからない等のエラー処理は loadBook 内で行う想定
         try
         {
-            loadBook("book/book2.bin");
+            loadBook("book/my_book.bin");
             ctx.book_loaded = true;
             std::cerr << "[usi] Book loaded." << std::endl;
         }
@@ -521,7 +521,7 @@ int main()
 
         if (cmd == "usi")
         {
-            writeLine("id name nebula_faster_nshogi_v2.5");
+            writeLine("id name nebula_v3.0");
             writeLine("id author Sasaki, Horiuchi");
             writeLine("option name USI_Hash type spin default 256 min 16 max 4096");
             writeLine("option name USI_Ponder type check default true");

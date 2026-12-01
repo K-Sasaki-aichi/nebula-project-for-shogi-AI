@@ -1,112 +1,156 @@
 #include "book.h"
-#include "../nshogi/src/core/types.h"
-#include <vector>
-#include <fstream>
+
 #include <algorithm>
-#include <array>
 #include <cstdint>
+#include <fstream>
 #include <iostream>
 #include <random>
-
-
-// ファイル内だけで使うグローバル変数
-static std::vector<BookEntry> g_loaded_book;
+#include <stdexcept>
+#include <type_traits>
+#include <vector>
 
 namespace
 {
-    using LegacyHashTable =
-        std::array<std::array<std::array<uint64_t, nshogi::core::NumSquares>,
-                              nshogi::core::NumPieceType>,
-                   nshogi::core::NumColors>;
+    static_assert(sizeof(BookEntry) == sizeof(uint64_t) +
+                                           sizeof(nshogi::core::Move32) +
+                                           sizeof(uint32_t));
+    static_assert(std::is_trivially_copyable_v<BookEntry>);
 
-    uint64_t getLegacyBookHash(const nshogi::core::Position& position)
+    std::vector<BookEntry> g_loaded_book;
+
+    std::mt19937_64& rng()
     {
-        static const LegacyHashTable keys = [] {
-            LegacyHashTable table{};
-            std::ranlux48 rng(20230622);
-            for (nshogi::core::Color color : nshogi::core::Colors)
-            {
-                for (nshogi::core::PieceTypeKind type : nshogi::core::PieceTypes)
-                {
-                    for (nshogi::core::Square square : nshogi::core::Squares)
-                    {
-                        table[color][type][square] =
-                            static_cast<uint64_t>(rng()) << 1;
-                    }
-                }
-            }
-            return table;
-        }();
-
-        uint64_t hash = 0;
-        for (nshogi::core::Square square : nshogi::core::Squares)
-        {
-            const auto piece = position.pieceOn(square);
-            if (piece != nshogi::core::PK_Empty)
-            {
-                hash ^= keys[nshogi::core::getColor(piece)]
-                           [nshogi::core::getPieceType(piece)][square];
-            }
-        }
-
-        if (position.sideToMove() == nshogi::core::White)
-        {
-            hash ^= 1;
-        }
-
-        hash ^= (static_cast<uint64_t>(position.getStand<nshogi::core::Black>()) << 33) ^
-                (static_cast<uint64_t>(position.getStand<nshogi::core::White>()) << 1);
-        return hash;
+        thread_local std::mt19937_64 engine(std::random_device{}());
+        return engine;
     }
 
-    nshogi::core::Move32 findBookMoveByHash(uint64_t hash)
+    template <typename Iter>
+    Iter findBestEntry(Iter first, Iter last)
     {
-        const auto it = std::lower_bound(
-            g_loaded_book.begin(), g_loaded_book.end(), hash,
-            [](const BookEntry& entry, uint64_t value)
-            {
-                return entry.hash < value;
-            });
-
-        if (it != g_loaded_book.end() && it->hash == hash)
+        Iter best = first;
+        for (Iter it = std::next(first); it != last; ++it)
         {
-            return it->move;
+            if (it->count > best->count)
+            {
+                best = it;
+            }
         }
+        return best;
+    }
+
+    template <typename Iter>
+    nshogi::core::Move32 pickWeightedMove(Iter first, Iter last)
+    {
+        uint64_t total_weight = 0;
+        for (Iter it = first; it != last; ++it)
+        {
+            total_weight += static_cast<uint64_t>(it->count);
+        }
+
+        if (total_weight == 0)
+        {
+            const auto count =
+                static_cast<std::size_t>(std::distance(first, last));
+            std::uniform_int_distribution<std::size_t> dist(0, count - 1);
+            return (first + static_cast<std::ptrdiff_t>(dist(rng())))->move;
+        }
+
+        std::uniform_int_distribution<uint64_t> dist(0, total_weight - 1);
+        uint64_t pick = dist(rng());
+
+        for (Iter it = first; it != last; ++it)
+        {
+            const uint64_t w = static_cast<uint64_t>(it->count);
+            if (pick < w)
+            {
+                return it->move;
+            }
+            pick -= w;
+        }
+
+        return std::prev(last)->move;
+    }
+}
+
+void loadBook(const std::string& filename)
+{
+    std::ifstream input(filename, std::ios::binary | std::ios::ate);
+    if (!input)
+    {
+        throw std::runtime_error("cannot open book file: " + filename);
+    }
+
+    const std::streamoff file_size = input.tellg();
+    if (file_size < 0 ||
+        file_size % static_cast<std::streamoff>(sizeof(BookEntry)) != 0)
+    {
+        throw std::runtime_error("invalid book file size: " + filename);
+    }
+
+    std::vector<BookEntry> book(
+        static_cast<std::size_t>(file_size / sizeof(BookEntry)));
+    input.seekg(0, std::ios::beg);
+    if (!book.empty() &&
+        !input.read(reinterpret_cast<char*>(book.data()),
+                    static_cast<std::streamsize>(file_size)))
+    {
+        throw std::runtime_error("failed to read book file: " + filename);
+    }
+
+    if (!std::is_sorted(book.begin(), book.end(),
+                        [](const BookEntry& lhs, const BookEntry& rhs)
+                        {
+                            return lhs.hash < rhs.hash;
+                        }))
+    {
+        throw std::runtime_error("book entries are not sorted by hash: " +
+                                 filename);
+    }
+
+    g_loaded_book.swap(book);
+    std::cout << "info string book loaded: " << g_loaded_book.size()
+              << " entries." << std::endl;
+}
+
+// top_rate: 0.0 で通常の重み付き確率選択、1.0 で常に最大 count（一番の勝率）の手を選択
+nshogi::core::Move32 findBookMove(const nshogi::core::State& current_state,
+                                  double top_rate)
+{
+    const uint64_t hash = current_state.getHash();
+
+    const auto first = std::lower_bound(
+        g_loaded_book.begin(), g_loaded_book.end(), hash,
+        [](const BookEntry& entry, uint64_t value)
+        {
+            return entry.hash < value;
+        });
+    const auto last = std::upper_bound(
+        first, g_loaded_book.end(), hash,
+        [](uint64_t value, const BookEntry& entry)
+        {
+            return value < entry.hash;
+        });
+
+    if (first == last)
+    {
         return nshogi::core::Move32::MoveNone();
     }
-}
 
-// 起動時に1回だけ呼ぶ
-void loadBook(const std::string& filename = "book/book2.bin") {
-    std::ifstream ifs(filename, std::ios::binary);
-    if (!ifs) {
-        // デバッグ用にファイルがない場合はメッセージを出す
-        std::cout << "info string book file not found: " << filename << std::endl;
-        return;
-    }
+    const double clamped_top_rate = std::clamp(top_rate, 0.0, 1.0);
 
-    g_loaded_book.clear();
-    BookEntry entry;
-    while (ifs.read(reinterpret_cast<char*>(&entry.hash), sizeof(entry.hash))) {
-        ifs.read(reinterpret_cast<char*>(&entry.move), sizeof(entry.move));
-        ifs.read(reinterpret_cast<char*>(&entry.count), sizeof(entry.count));
-        g_loaded_book.push_back(entry);
-    }
-    
-    // 二分探索のためにソート
-    std::sort(g_loaded_book.begin(), g_loaded_book.end(), [](const BookEntry& a, const BookEntry& b) {
-        return a.hash < b.hash;
-    });
-
-    std::cout << "info string book loaded: " << g_loaded_book.size() << " entries." << std::endl;
-}
-
-// 旧定跡はnshogiのranlux48ハッシュで生成されているため、現行ハッシュも試した後に互換キーで検索する。
-nshogi::core::Move32 findBookMove(const nshogi::core::State& current_state) {
-    auto move = findBookMoveByHash(current_state.getHash());
-    if (!move.isNone())
+    if (clamped_top_rate >= 1.0)
     {
-        return move;
+        return findBestEntry(first, last)->move;
     }
-    return findBookMoveByHash(getLegacyBookHash(current_state.getPosition()));
+
+    if (clamped_top_rate > 0.0)
+    {
+        std::uniform_real_distribution<double> prob_dist(0.0, 1.0);
+        if (prob_dist(rng()) < clamped_top_rate)
+        {
+            return findBestEntry(first, last)->move;
+        }
+    }
+
+    return pickWeightedMove(first, last);
 }

@@ -1,7 +1,6 @@
 #include "search.h"
 #include "StatewithNNUE.h"
 #include "eval.h"
-#include "../nshogi/src/core/movegenerator.h"
 #include "../book/book.h"
 
 #include <cstdint>
@@ -144,24 +143,19 @@ namespace engine
 
         // 定跡
         const uint64_t hash = st.getHash();
-
-        if (PLY <= 50)
+        const nshogi::core::Move32 b_move = findBookMove(st.getState());
+        if (!b_move.isNone() &&
+            b_move.capturePieceType() != nshogi::core::PTK_King &&
+            !(b_move.drop() && b_move.pieceType() == nshogi::core::PTK_King))
         {
-            const nshogi::core::Move32 b_move = findBookMove(st.getState());
-            if (!b_move.isNone() &&
-                b_move.capturePieceType() != nshogi::core::PTK_King &&
-                !(b_move.drop() && b_move.pieceType() == nshogi::core::PTK_King))
+            if (st.getState().isLegal(b_move))
             {
-                const auto legal_moves =
-                    nshogi::core::MoveGenerator::generateLegalMoves(st.getExtendedState());
-                if (std::find(legal_moves.begin(), legal_moves.end(), b_move) != legal_moves.end())
-                {
-                    std::cout << "info string book hit" << std::endl;
-                    result.bestMove = b_move;
-                    return result;
-                }
-                std::cout << "info string ignoring illegal book move" << std::endl;
+                std::cout << "info string book hit" << std::endl;
+                result.bestMove = b_move;
+                printf("book hit\n");
+                return result;
             }
+            std::cout << "info string ignoring illegal book move" << std::endl;
         }
 
         isStop.store(false);
