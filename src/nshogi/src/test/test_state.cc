@@ -1105,6 +1105,62 @@ TEST(State, IsLegal) {
     }
 }
 
+TEST(State, IsLegalMove32Metadata) {
+    using namespace nshogi::core;
+
+    State CaptureState = nshogi::io::sfen::StateBuilder::newState(
+        "k8/9/9/9/9/9/9/4p4/5G2K b - 1");
+    const Move32 StaleQuietMove = Move32::boardMove(Sq4I, Sq5H, PTK_Gold);
+    const Move32 CorrectCapture =
+        Move32::boardMove(Sq4I, Sq5H, PTK_Gold, PTK_Pawn);
+    const Move32 WrongCapture =
+        Move32::boardMove(Sq4I, Sq5H, PTK_Gold, PTK_Rook);
+    const Move32 FalseCapture =
+        Move32::boardMove(Sq4I, Sq4H, PTK_Gold, PTK_Pawn);
+
+    TEST_ASSERT_FALSE(CaptureState.isLegal(StaleQuietMove));
+    TEST_ASSERT_TRUE(CaptureState.isLegal(CorrectCapture));
+    TEST_ASSERT_FALSE(CaptureState.isLegal(WrongCapture));
+    TEST_ASSERT_FALSE(CaptureState.isLegal(FalseCapture));
+
+    State DropState = nshogi::io::sfen::StateBuilder::newState(
+        "4k4/9/9/9/9/9/9/9/4K4 b G 1");
+    const Move32 GoldDrop = Move32::droppingMove(Sq4H, PTK_Gold);
+    const uint32_t PieceTypeMask = 0x0fU << 15;
+    const Move32 WrongDropType = Move32::fromValue(
+        (GoldDrop.value() & ~PieceTypeMask) |
+        ((uint32_t)PTK_Pawn << 15));
+    const Move32 CapturingDrop = Move32::fromValue(
+        GoldDrop.value() | ((uint32_t)PTK_Rook << 19));
+    const Move32 PromotingDrop =
+        Move32::fromValue(GoldDrop.value() | (1U << 14));
+
+    TEST_ASSERT_TRUE(DropState.isLegal(GoldDrop));
+    TEST_ASSERT_FALSE(DropState.isLegal(WrongDropType));
+    TEST_ASSERT_FALSE(DropState.isLegal(CapturingDrop));
+    TEST_ASSERT_FALSE(DropState.isLegal(PromotingDrop));
+    TEST_ASSERT_FALSE(DropState.isLegal(Move16(PromotingDrop)));
+
+    State KingCaptureState = nshogi::io::sfen::StateBuilder::newState(
+        "k8/9/9/9/9/9/9/4k4/4G4 b - 1");
+    const Move32 KingCapture =
+        Move32::boardMove(Sq5I, Sq5H, PTK_Gold, PTK_King);
+    TEST_ASSERT_FALSE(KingCaptureState.isLegal(KingCapture));
+    TEST_ASSERT_FALSE(KingCaptureState.isLegal(Move16(KingCapture)));
+}
+
+TEST(State, IsLegalSliderCheckBlock) {
+    nshogi::core::State State = nshogi::io::sfen::StateBuilder::newState(
+        "k3r4/9/9/9/9/9/9/9/4KG3 b - 1");
+    const nshogi::core::Move32 BlockMove =
+        nshogi::core::Move32::boardMove(nshogi::core::Sq4I,
+                                        nshogi::core::Sq5H,
+                                        nshogi::core::PTK_Gold);
+
+    TEST_ASSERT_TRUE(State.isInCheck());
+    TEST_ASSERT_TRUE(State.isLegal(BlockMove));
+}
+
 TEST(ExtendedState, DoAndUndoRandom) {
     const int N = 1000;
     std::mt19937_64 mt(20260427);

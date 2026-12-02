@@ -353,6 +353,10 @@ bool StateImpl::isLegal(Move16 Move) const noexcept {
     const bitboard::Bitboard& CheckerBB = getCheckerBB();
 
     if (Move.drop()) {
+        if (Move.promote()) {
+            return false;
+        }
+
         const PieceTypeKind Type =
             (PieceTypeKind)(Move.from() - NumSquares + 1);
 
@@ -444,10 +448,14 @@ bool StateImpl::isLegal(Move16 Move) const noexcept {
             return false;
         }
 
-        // Check if the destination square has no piece or an opponent's piece.
-        if (P.pieceOn(Move.to()) != PK_Empty &&
-            getColor(P.pieceOn(Move.to())) == C) {
-            return false;
+        // Check if the destination square is empty or contains a capturable
+        // opponent's piece.
+        const PieceKind DestinationPiece = P.pieceOn(Move.to());
+        if (DestinationPiece != PK_Empty) {
+            if (getColor(DestinationPiece) == C ||
+                getPieceType(DestinationPiece) == PTK_King) {
+                return false;
+            }
         }
 
         // Promotion is only possible if the either move's from or move's to
@@ -530,7 +538,7 @@ bool StateImpl::isLegal(Move16 Move) const noexcept {
                     const bitboard::Bitboard OccupiedBB =
                         getBitboard<Black>() | getBitboard<White>();
                     if (isAttackedBySlider<C>(getKingSquare<C>(), OccupiedBB,
-                                              Move.to())) {
+                                              SqInvalid, Move.to())) {
                         return false;
                     }
                 }
@@ -557,14 +565,20 @@ bool StateImpl::isLegal(Move16 Move) const noexcept {
 
 template <Color C>
 bool StateImpl::isLegal(Move32 Move) const noexcept {
-    if (!Move.drop()) {
+    if (Move.pieceType() >= NumPieceType ||
+        Move.capturePieceType() >= NumPieceType) {
+        return false;
+    }
+
+    if (Move.drop()) {
+        const PieceTypeKind DropType =
+            (PieceTypeKind)(Move.from() - NumSquares + 1);
+        if (Move.pieceType() != DropType ||
+            Move.capturePieceType() != PTK_Empty || Move.promote()) {
+            return false;
+        }
+    } else {
         if (Move.from() >= NumSquares || Move.to() >= NumSquares) {
-            return false;
-        }
-        if (Move.pieceType() >= NumPieceType) {
-            return false;
-        }
-        if (Move.capturePieceType() >= NumPieceType) {
             return false;
         }
 
@@ -575,13 +589,15 @@ bool StateImpl::isLegal(Move32 Move) const noexcept {
             return false;
         }
 
-        if (Move.capturePieceType() != PTK_Empty) {
-            // Check if the destination square has the opponent's piece type.
-            const PieceKind CapturePiece = getPosition().pieceOn(Move.to());
-            if (getColor(CapturePiece) == getSideToMove() ||
-                getPieceType(CapturePiece) != Move.capturePieceType()) {
+        const PieceKind DestinationPiece = getPosition().pieceOn(Move.to());
+        const PieceTypeKind DestinationType = getPieceType(DestinationPiece);
+        if (DestinationType == PTK_Empty) {
+            if (Move.capturePieceType() != PTK_Empty) {
                 return false;
             }
+        } else if (getColor(DestinationPiece) == C ||
+                   Move.capturePieceType() != DestinationType) {
+            return false;
         }
     }
 
