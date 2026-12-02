@@ -194,7 +194,7 @@ namespace
         // ファイルが見つからない等のエラー処理は loadBook 内で行う想定
         try
         {
-            loadBook("book/book2.bin");
+            loadBook("book/book.bin");
             ctx.book_loaded = true;
             std::cerr << "[usi] Book loaded." << std::endl;
         }
