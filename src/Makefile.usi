@@ -27,7 +27,7 @@ CXXFLAGS += -fuse-ld=lld
 LDFLAGS ?= -L./$(NSHOGI_OBJDIR)/lib -lnshogi_static -pthread
 #LDFLAGS  += -pg
 
-USI_TARGET ?= nebula_newNshogi_v1.exe
+USI_TARGET ?= nebula_newNshogi_v1_1.exe
 USI_SRCS := \
 	engine/usi.cpp \
 	engine/search.cpp \

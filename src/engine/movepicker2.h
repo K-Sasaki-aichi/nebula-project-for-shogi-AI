@@ -177,7 +177,7 @@ namespace engine
                 {
                     using namespace nshogi::core;
                     stage_ = Stage::GenerateCaptures;
-                    if (!info_.hashMove.isNone() && state_.isLegal(info_.hashMove))
+                    if (!info_.hashMove.isNone() && isLegalCandidate_(info_.hashMove))
                     {
                         if constexpr (isQsearch) {
                             // 王手されている場合も使用
@@ -239,10 +239,10 @@ namespace engine
                     //if(is_in_check_) break;
                     // !isCapture_(info_.killer1) は isLegalで判定済みなので消去
                     if (!info_.killer1.isNone() && info_.killer1 != info_.hashMove && 
-                        state_.isLegal(info_.killer1))
+                        isLegalCandidate_(info_.killer1))
                         return info_.killer1;
                     if (!info_.killer2.isNone() && info_.killer2 != info_.hashMove && 
-                        info_.killer2 != info_.killer1 && state_.isLegal(info_.killer2))
+                        info_.killer2 != info_.killer1 && isLegalCandidate_(info_.killer2))
                         return info_.killer2;
                     break;
                 }
@@ -293,6 +293,43 @@ namespace engine
         }
 
     private:
+        bool isLegalCandidate_(const ::nshogi::core::Move32 move)
+        {
+            if (move.drop())
+            {
+                if (move.promote() ||
+                    move.capturePieceType() != ::nshogi::core::PTK_Empty)
+                    return false;
+            }
+            else
+            {
+                if (move.from() >= ::nshogi::core::NumSquares ||
+                    move.to() >= ::nshogi::core::NumSquares)
+                    return false;
+
+                const auto target = state_.getPosition().pieceOn(move.to());
+                const auto capture_type = target == ::nshogi::core::PK_Empty
+                    ? ::nshogi::core::PTK_Empty
+                    : ::nshogi::core::getPieceType(target);
+                // isLegal(Move32) accepts a stale quiet move onto an enemy piece.
+                if (capture_type == ::nshogi::core::PTK_King ||
+                    move.capturePieceType() != capture_type)
+                    return false;
+            }
+
+            if (is_in_check_)
+            {
+                if (!legal_evasions_.has_value())
+                {
+                    legal_evasions_.emplace(
+                        ::nshogi::core::MoveGenerator::generateLegalMoves(state_));
+                }
+                return legal_evasions_->find(move) != legal_evasions_->end();
+            }
+
+            return state_.isLegal(move);
+        }
+
         struct ScoredMove
         {
             ::nshogi::core::Move32 move;
@@ -466,6 +503,7 @@ namespace engine
         const ::nshogi::core::State &state_;
         OrderingInfo info_{};
         bool is_in_check_ = false;
+        ::std::optional<::nshogi::core::MoveList> legal_evasions_;
         const::nshogi::core::Color C_;
 
         Stage stage_ = Stage::TTMove;
