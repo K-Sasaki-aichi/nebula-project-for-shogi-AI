@@ -154,23 +154,21 @@ namespace engine
             //     return alpha;
             // }
 
-            if (!in_check){
-                const auto cap = mv.capturePieceType();
-                if (cap != nshogi::core::PTK_Empty)
-                {
-                    // 「現在の評価値 + 取る駒の価値 + (マージン)」
-                    int16_t futility_value = stand_pat + pieceValue(cap) + 400;
-
-                    // それでも alpha 以下にしかならないなら、絶対に alpha を更新できないためスキップ
-                    if (futility_value <= alpha)
-                    {
-                        mv = moves.next();
-                        continue; // doMoveせずに次の手へ！
-                    }
-                }
+            const auto cap = mv.capturePieceType();
+            const bool see_prune_candidate =
+                !in_check && cap != nshogi::core::PTK_Empty && !mv.promote() &&
+                !state.computeSEEGE(
+                    mv, pieceValueTable.data(),
+                    static_cast<int32_t>(alpha) - stand_pat - 400);
+            st.doMove<C>(mv);
+            // SEE does not account for the tactical value of giving check.
+            if (see_prune_candidate && !st.isInCheck())
+            {
+                st.undoMove();
+                mv = moves.next();
+                continue;
             }
 
-            st.doMove<C>(mv);
             int16_t score = -qsearch<~C>(st, depth - 1, -beta, -alpha, ply + 1, td);
 
             st.undoMove();

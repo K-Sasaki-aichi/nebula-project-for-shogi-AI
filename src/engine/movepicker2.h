@@ -3,8 +3,8 @@
 
 #include "core/movegenerator.h"
 #include "core/state.h"
+#include "core/extendedstate.h"
 #include "core/types.h"
-#include "../nshogi/src/core/internal/stateadapter.h"
 
 #include <array>
 #include <cstddef>
@@ -18,7 +18,9 @@
 
 namespace engine
 {
-    inline constexpr ::std::array<int, ::nshogi::core::NumPieceType> pieceValueTable = {
+    inline constexpr ::std::array<::std::int32_t,
+                                  ::nshogi::core::NumPieceType>
+        pieceValueTable = {
         0,    // Empty
         100,  // Pawn
         300,  // Lance
@@ -43,28 +45,9 @@ namespace engine
     }
 
     // 駒取りがGoodかBadかを判定する関数
-    inline bool isGoodCapture(const ::nshogi::core::State& state, ::nshogi::core::Move32 move) {
-        using namespace nshogi::core;
-        Square to = move.to();
-        Color opponent = ~state.getSideToMove();
-        internal::ImmutableStateAdapter adapter(state);
-
-        // 最新版nshogiの状態アダプターでタダ取り判定（1-ply check）
-        const bool is_attacked = opponent == Black
-            ? adapter->isAttacked<Black>(to)
-            : adapter->isAttacked<White>(to);
-        if (!is_attacked) {
-            return true; // 相手の紐がない完全なタダ取り！
-        }
-
-        // --- 相手の紐がある場合は、価値差 (MVV-LVA) で判定 ---
-        PieceTypeKind attacker_type = move.pieceType();
-        PieceTypeKind victim_type = move.capturePieceType();
-
-        int value_diff = pieceValue(victim_type) - pieceValue(attacker_type);
-
-        // 同価値交換（銀で銀を取るなど）を許容するためのマージン（-200）
-        return value_diff >= -200; 
+    inline bool isGoodCapture(const ::nshogi::core::ExtendedState& state,
+                              ::nshogi::core::Move32 move) noexcept {
+        return state.computeSEEGE(move, pieceValueTable.data(), 0);
     }
 
     inline constexpr int highPromotionBonus(const ::nshogi::core::Move32 mv) noexcept
@@ -118,7 +101,8 @@ namespace engine
     {
     public:
     // コンストラクタ1: thread_idなし (デフォルト0)
-        MovePicker2(const ::nshogi::core::State &state, const OrderingInfo &info)
+        MovePicker2(const ::nshogi::core::ExtendedState &state,
+                    const OrderingInfo &info)
             : state_(state), 
               info_(info), 
               C_(state.getSideToMove()), 
@@ -133,7 +117,8 @@ namespace engine
         }
 
         // コンストラクタ2: thread_idあり
-        MovePicker2(const ::nshogi::core::State &state, const OrderingInfo &info, int id)
+        MovePicker2(const ::nshogi::core::ExtendedState &state,
+                    const OrderingInfo &info, int id)
             : state_(state), 
               info_(info), 
               C_(state.getSideToMove()), 
@@ -148,7 +133,8 @@ namespace engine
         }
 
         // コンストラクタ3: hashMoveのみ (thread_id 0)
-        MovePicker2(const ::nshogi::core::State &state, ::nshogi::core::Move32 hashMove)
+        MovePicker2(const ::nshogi::core::ExtendedState &state,
+                    ::nshogi::core::Move32 hashMove)
             : state_(state), 
               C_(state.getSideToMove()), 
               thread_id_(0) // constメンバなので必ず初期化が必要
@@ -158,7 +144,8 @@ namespace engine
         }
 
         // コンストラクタ4: hashMove + thread_id
-        MovePicker2(const ::nshogi::core::State &state, ::nshogi::core::Move32 hashMove, int id)
+        MovePicker2(const ::nshogi::core::ExtendedState &state,
+                    ::nshogi::core::Move32 hashMove, int id)
             : state_(state), 
               C_(state.getSideToMove()), 
               thread_id_(id) // 個別に初期化
@@ -236,13 +223,16 @@ namespace engine
                 case Stage::Killers:
                 {
                     stage_ = Stage::GenerateQuiets;
-                    //if(is_in_check_) break;
-                    // !isCapture_(info_.killer1) は isLegalで判定済みなので消去
-                    if (!info_.killer1.isNone() && info_.killer1 != info_.hashMove && 
+                    if (!info_.killer1.isNone() &&
+                        !isCapture_(info_.killer1) &&
+                        info_.killer1 != info_.hashMove &&
                         isLegalCandidate_(info_.killer1))
                         return info_.killer1;
-                    if (!info_.killer2.isNone() && info_.killer2 != info_.hashMove && 
-                        info_.killer2 != info_.killer1 && isLegalCandidate_(info_.killer2))
+                    if (!info_.killer2.isNone() &&
+                        !isCapture_(info_.killer2) &&
+                        info_.killer2 != info_.hashMove &&
+                        info_.killer2 != info_.killer1 &&
+                        isLegalCandidate_(info_.killer2))
                         return info_.killer2;
                     break;
                 }
@@ -500,7 +490,7 @@ namespace engine
         };
 
     private:
-        const ::nshogi::core::State &state_;
+        const ::nshogi::core::ExtendedState &state_;
         OrderingInfo info_{};
         bool is_in_check_ = false;
         ::std::optional<::nshogi::core::MoveList> legal_evasions_;
