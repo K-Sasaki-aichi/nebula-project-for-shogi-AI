@@ -187,19 +187,12 @@ namespace engine
                 {
                     const auto mv = pickHighestScoreCapture_();
                     if(!mv.isNone()){
-                        if(captures_[cap_idx_ - 1].score < 0){
-                            cap_idx_--; // これ以降はbadなので配列に戻す。
-
-                            if constexpr(isQsearch){
-                                if(is_in_check_){
-                                    stage_ = Stage::Killers;
-                                } else {
-                                    stage_ = Stage::Done;
-                                }
-                            } else {
+                        if constexpr (!isQsearch) {
+                            if(captures_[cap_idx_ - 1].score < 0){
+                                cap_idx_--; // これ以降はbadなので配列に戻す。
                                 stage_ = Stage::Killers;
+                                break;
                             }
-                            break;
                         }
                     
                         if (!info_.hashMove.isNone() && mv == info_.hashMove)
@@ -208,11 +201,7 @@ namespace engine
                     }
 
                     if constexpr (isQsearch) {
-                        if (is_in_check_) {
-                            stage_ = Stage::Killers;
-                        } else {
-                            stage_ = Stage::Done;
-                        }
+                        stage_ = Stage::Done;
                     } else {
                         stage_ = Stage::Killers;
                     }
@@ -436,13 +425,34 @@ namespace engine
             cap_count_ = 0;
             cap_idx_ = 0;
 
-            // 通常探索ではまず駒取りだけを高速に列挙（成りで駒を取らない手は quiet 側で拾う）。
-            const auto captureMoves = ::nshogi::core::MoveGenerator::generateLegalCaptureMoves(state_);
-            for (const auto mv : captureMoves)
-            {
-                if (cap_count_ >= MaxMoves)
-                    break;
-                captures_[cap_count_++] = ScoredMove{mv, 500'000 + scoreCapture_(mv) + highPromotionBonus(mv)};
+            if constexpr (isQsearch) {
+                const auto legalMoves =
+                    ::nshogi::core::MoveGenerator::generateLegalMoves(state_);
+                for (const auto mv : legalMoves)
+                {
+                    if (!is_in_check_ && !isTactical_(mv))
+                        continue;
+                    if (cap_count_ >= MaxMoves)
+                        break;
+
+                    int score = 500'000 + highPromotionBonus(mv);
+                    if (isCapture_(mv)) {
+                        score += pieceValue(mv.capturePieceType()) * 10 -
+                                 pieceValue(mv.pieceType());
+                    }
+                    captures_[cap_count_++] = ScoredMove{mv, score};
+                }
+            } else {
+                // 通常探索では駒取りだけを高速に列挙する。
+                const auto captureMoves =
+                    ::nshogi::core::MoveGenerator::generateLegalCaptureMoves(state_);
+                for (const auto mv : captureMoves)
+                {
+                    if (cap_count_ >= MaxMoves)
+                        break;
+                    captures_[cap_count_++] =
+                        ScoredMove{mv, 500'000 + scoreCapture_(mv) + highPromotionBonus(mv)};
+                }
             }
         }
 

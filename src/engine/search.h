@@ -109,7 +109,29 @@ namespace engine
     int16_t qsearch(nnue::StatewithNNUE &st, int depth, int16_t alpha, int16_t beta, int ply, ThreadData &td)
     {
         td.nodes++;
+        auto &state = st.getState();
         bool in_check = st.isInCheck();
+
+        switch (state.getRepetitionStatus())
+        {
+        case nshogi::core::RepetitionStatus::WinRepetition:
+            return INF - ply;
+        case nshogi::core::RepetitionStatus::LossRepetition:
+            return -INF + ply;
+        case nshogi::core::RepetitionStatus::Repetition:
+            return 0;
+        case nshogi::core::RepetitionStatus::SuperiorRepetition:
+            return 20000;
+        case nshogi::core::RepetitionStatus::InferiorRepetition:
+            return -20000;
+        default:
+            break;
+        }
+
+        if (state.canDeclare())
+        {
+            return INF - ply;
+        }
 
         int16_t best = -INF - 1;
         int16_t stand_pat = -INF - 1;
@@ -132,8 +154,6 @@ namespace engine
             return best;
         }
 
-        auto &state = st.getState();
-        
         nshogi::core::Move32 tt_move = nshogi::core::Move32::MoveNone();
         const uint64_t hash = st.getHash();
         TTEntry entry;
